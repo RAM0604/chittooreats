@@ -1,0 +1,930 @@
+{% extends "shared/base.html" %}
+{% block title %}Restaurant Dashboard - ChittoorEats{% endblock %}
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+.chart-container { position: relative; height: 250px; margin-bottom: 16px; }
+.plan-card { border: 2px solid var(--border); border-radius: 12px; padding: 20px; text-align: center; transition: all 0.3s; }
+.plan-card:hover { border-color: var(--primary); transform: translateY(-4px); box-shadow: var(--shadow-lg); }
+.plan-card.recommended { border-color: var(--primary); position: relative; }
+.plan-card.recommended::before { content: 'POPULAR'; position: absolute; top: -12px; left: 50%; transform: translateX(-50%); background: var(--primary); color: white; padding: 2px 12px; border-radius: 12px; font-size: 11px; font-weight: 700; }
+.plan-price { font-size: 32px; font-weight: 800; color: var(--dark); }
+.plan-price span { font-size: 14px; font-weight: 500; color: var(--text-light); }
+.new-order-flash { animation: newOrderPulse 1s infinite; }
+@keyframes newOrderPulse { 0%,100% { background: white; } 50% { background: #FFF3E0; } }
+.image-upload-area { border: 2px dashed var(--border); border-radius: 8px; padding: 20px; text-align: center; cursor: pointer; transition: all 0.2s; }
+.image-upload-area:hover { border-color: var(--primary); background: var(--primary-light); }
+</style>
+{% endblock %}
+{% block body %}
+<div class="container-wide" style="max-width: 900px; margin: 0 auto; padding-bottom: 24px;">
+    <header class="header">
+        <div class="logo">Chittoor<span>Eats</span> <span style="font-size: 12px; color: var(--text-light); font-weight: 500;">Partner</span></div>
+        <div style="display: flex; gap: 12px; align-items: center;">
+            <button onclick="openNotifications()" style="position:relative;font-size:18px;">🔔<span id="notif-badge" style="display:none;position:absolute;top:-4px;right:-6px;background:var(--primary);color:white;width:16px;height:16px;border-radius:50%;font-size:10px;align-items:center;justify-content:center;font-weight:700;">0</span></button>
+            <span id="restaurant-name" style="font-weight: 600; font-size: 14px;"></span>
+            <button onclick="logout()" style="color: var(--primary); font-size: 13px; font-weight: 600;">Logout</button>
+        </div>
+    </header>
+
+    <div id="setup-section" style="display: none; margin-top: 16px;">
+        <div class="card" style="padding: 24px;">
+            <h2 style="font-size: 20px; font-weight: 700; margin-bottom: 16px;">Setup Your Restaurant</h2>
+            <div class="input-group"><label>Restaurant Name</label><input type="text" id="s-name" placeholder="Restaurant name"></div>
+
+            <!-- Location picker -->
+            <div class="input-group">
+                <label style="font-weight:600;font-size:13px;color:var(--text-light);display:flex;justify-content:space-between;align-items:center;">
+                    Restaurant Location
+                    <button type="button" onclick="useGPSForSetup()" style="font-size:11px;font-weight:700;color:var(--primary);background:var(--primary-light);border:none;padding:4px 10px;border-radius:20px;cursor:pointer;">📍 Use GPS</button>
+                </label>
+                <div style="position:relative;">
+                    <svg style="position:absolute;left:10px;top:50%;transform:translateY(-50%);z-index:1;" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-light)" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+                    <input id="s-address" type="text" placeholder="Search your street, area or landmark..." autocomplete="off"
+                        style="width:100%;padding:12px 12px 12px 32px;border:1.5px solid var(--border);border-radius:var(--radius-sm);font-size:13px;font-family:inherit;outline:none;box-sizing:border-box;"
+                        oninput="onRestaurantLocationSearch(this.value, 's')"
+                        onfocus="this.style.borderColor='var(--primary)'" onblur="setTimeout(()=>hideSuggestions('s-addr-suggestions'),200)">
+                    <div id="s-addr-spinner" style="display:none;position:absolute;right:10px;top:50%;transform:translateY(-50%);width:14px;height:14px;border:2px solid var(--border);border-top-color:var(--primary);border-radius:50%;animation:spin .7s linear infinite;"></div>
+                </div>
+                <div id="s-addr-suggestions" style="display:none;border:1.5px solid var(--border);border-radius:10px;margin-top:4px;overflow:hidden;max-height:200px;overflow-y:auto;background:white;box-shadow:0 6px 20px rgba(0,0,0,0.1);"></div>
+                <div id="s-location-status" style="font-size:12px;margin-top:6px;min-height:16px;"></div>
+            </div>
+            <input type="hidden" id="s-lat" value="">
+            <input type="hidden" id="s-lng" value="">
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                <div class="input-group"><label>Pincode</label><input type="text" id="s-pincode" placeholder="517001"></div>
+                <div class="input-group"><label>Cuisine Types</label><input type="text" id="s-cuisine" placeholder="South Indian, Biryani"></div>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                <div class="input-group"><label>Open Time</label><input type="text" id="s-open" placeholder="09:00"></div>
+                <div class="input-group"><label>Close Time</label><input type="text" id="s-close" placeholder="22:00"></div>
+            </div>
+            <div class="input-group">
+                <label>Restaurant Logo</label>
+                <input type="file" id="s-logo" accept="image/*">
+            </div>
+            <label style="display: flex; align-items: center; gap: 8px; margin-bottom: 16px;">
+                <input type="checkbox" id="s-veg"> <span style="font-size: 14px;">Pure Vegetarian</span>
+            </label>
+            <button class="btn btn-primary" onclick="setupRestaurant()">Submit for Approval</button>
+        </div>
+    </div>
+
+    <div id="dashboard-section" style="display: none;">
+        <div class="tab-bar" style="margin-top: 0;">
+            <button class="active" onclick="showTab('orders')">Orders</button>
+            <button onclick="showTab('menu')">Menu</button>
+            <button onclick="showTab('analytics')">Analytics</button>
+            <button onclick="showTab('subscription')">Subscription</button>
+            <button onclick="showTab('settings')">Settings</button>
+        </div>
+
+        <div id="tab-orders" class="tab-content" style="margin-top: 16px;">
+            <div id="approval-banner" style="display: none; background: #FFF3E0; padding: 12px 16px; border-radius: var(--radius-sm); margin-bottom: 12px;">
+                <span style="font-size: 14px;">⏳ Your restaurant is pending admin approval</span>
+            </div>
+            <div style="display:flex;gap:8px;margin-bottom:12px;overflow-x:auto;">
+                <button class="filter-chip active" onclick="filterOrders(null, this)">All</button>
+                <button class="filter-chip" onclick="filterOrders('placed', this)">New</button>
+                <button class="filter-chip" onclick="filterOrders('accepted', this)">Accepted</button>
+                <button class="filter-chip" onclick="filterOrders('preparing', this)">Preparing</button>
+                <button class="filter-chip" onclick="filterOrders('delivered', this)">Delivered</button>
+            </div>
+            <div id="orders-list"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+
+        <div id="tab-menu" class="tab-content" style="display: none; margin-top: 16px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                <h3 style="font-weight: 700;">Menu Management</h3>
+                <div style="display: flex; gap: 8px;">
+                    <button class="btn btn-secondary btn-sm" onclick="showAddCategory()">+ Category</button>
+                    <button class="btn btn-primary btn-sm" onclick="showAddItem()">+ Item</button>
+                </div>
+            </div>
+            <div id="menu-list"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+
+        <div id="tab-analytics" class="tab-content" style="display: none; margin-top: 16px;">
+            <div id="analytics-content"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+
+        <div id="tab-subscription" class="tab-content" style="display: none; margin-top: 16px;">
+            <div id="subscription-content"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+
+        <div id="tab-settings" class="tab-content" style="display: none; margin-top: 16px;">
+            <div id="settings-content"></div>
+        </div>
+    </div>
+</div>
+
+<div id="add-category-modal" class="modal-overlay">
+    <div class="modal">
+        <div class="modal-header"><h3>Add Category</h3><button class="modal-close" onclick="closeModal('add-category-modal')">&#10005;</button></div>
+        <div class="input-group"><label>Category Name</label><input type="text" id="cat-name" placeholder="e.g., Starters, Main Course"></div>
+        <button class="btn btn-primary" onclick="addCategory()">Add Category</button>
+    </div>
+</div>
+
+<div id="add-item-modal" class="modal-overlay">
+    <div class="modal">
+        <div class="modal-header"><h3>Add Menu Item</h3><button class="modal-close" onclick="closeModal('add-item-modal')">&#10005;</button></div>
+        <div class="input-group"><label>Category</label><select id="item-cat"></select></div>
+        <div class="input-group"><label>Item Name</label><input type="text" id="item-name" placeholder="Dish name"></div>
+        <div class="input-group"><label>Description</label><textarea id="item-desc" placeholder="Brief description"></textarea></div>
+        <div class="input-group"><label>Price (₹)</label><input type="number" id="item-price" placeholder="0"></div>
+        <div class="input-group"><label>Photo</label><input type="file" id="item-photo" accept="image/*"></div>
+        <label style="display: flex; align-items: center; gap: 8px; margin-bottom: 16px;">
+            <input type="checkbox" id="item-veg" checked> <span style="font-size: 14px;">Vegetarian</span>
+        </label>
+        <button class="btn btn-primary" onclick="addItem()">Add Item</button>
+    </div>
+</div>
+
+<div id="prep-time-modal" class="modal-overlay">
+    <div class="modal">
+        <div class="modal-header"><h3>Accept Order</h3><button class="modal-close" onclick="closeModal('prep-time-modal')">&#10005;</button></div>
+        <div class="input-group"><label>Estimated Prep Time (minutes)</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="filter-chip active" onclick="selectPrepTime(15, this)">15 min</button>
+                <button class="filter-chip" onclick="selectPrepTime(20, this)">20 min</button>
+                <button class="filter-chip" onclick="selectPrepTime(25, this)">25 min</button>
+                <button class="filter-chip" onclick="selectPrepTime(30, this)">30 min</button>
+                <button class="filter-chip" onclick="selectPrepTime(45, this)">45 min</button>
+            </div>
+        </div>
+        <input type="hidden" id="accept-order-id" value="">
+        <button class="btn btn-green" onclick="confirmAccept()">Confirm & Accept</button>
+    </div>
+</div>
+
+<div id="reject-modal" class="modal-overlay">
+    <div class="modal">
+        <div class="modal-header"><h3>Reject Order</h3><button class="modal-close" onclick="closeModal('reject-modal')">&#10005;</button></div>
+        <div class="input-group"><label>Reason for Rejection</label>
+            <select id="reject-reason">
+                <option value="Item unavailable">Item unavailable</option>
+                <option value="Kitchen closed">Kitchen closed</option>
+                <option value="Too busy">Too busy right now</option>
+                <option value="Other">Other</option>
+            </select>
+        </div>
+        <input type="hidden" id="reject-order-id" value="">
+        <button class="btn btn-primary" style="background:var(--primary);" onclick="confirmReject()">Confirm Rejection</button>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+let restaurantProfile = null;
+let currentFilter = null;
+let selectedPrepTime = 15;
+let prevOrderIds = [];
+
+async function init() {
+    if (!API.isLoggedIn() || API.getRole() !== 'restaurant') { location.href = '/dashboard/login'; return; }
+    try {
+        restaurantProfile = await API.get('/restaurant/profile');
+        document.getElementById('restaurant-name').textContent = restaurantProfile.name;
+        document.getElementById('dashboard-section').style.display = 'block';
+        if (!restaurantProfile.is_approved) document.getElementById('approval-banner').style.display = 'block';
+        loadOrders();
+        NotificationManager.init();
+    } catch (e) {
+        document.getElementById('setup-section').style.display = 'block';
+    }
+}
+
+function showTab(tab) {
+    document.querySelectorAll('.tab-content').forEach(t => t.style.display = 'none');
+    document.querySelectorAll('.tab-bar button').forEach(b => b.classList.remove('active'));
+    document.getElementById('tab-' + tab).style.display = 'block';
+    event.target.classList.add('active');
+    if (tab === 'orders') loadOrders();
+    if (tab === 'menu') loadMenu();
+    if (tab === 'analytics') loadAnalytics();
+    if (tab === 'subscription') loadSubscription();
+    if (tab === 'settings') loadSettings();
+}
+
+function filterOrders(status, btn) {
+    currentFilter = status;
+    if (btn) {
+        document.querySelectorAll('#tab-orders .filter-chip').forEach(c => c.classList.remove('active'));
+        btn.classList.add('active');
+    }
+    loadOrders();
+}
+
+async function loadOrders() {
+    try {
+        const url = '/restaurant/orders' + (currentFilter ? '?status=' + currentFilter : '');
+        const data = await API.get(url);
+        const orders = data.orders || [];
+        const statusLabels = {placed:'New Order!',accepted:'Accepted',preparing:'Preparing',partner_assigned:'Partner Assigned',picked_up:'Picked Up',on_the_way:'On the Way',delivered:'Delivered',cancelled:'Cancelled'};
+
+        const newPlacedOrders = orders.filter(o => o.status === 'placed' && !prevOrderIds.includes(o.id));
+        if (newPlacedOrders.length > 0 && prevOrderIds.length > 0) {
+            playOrderAlert();
+        }
+        prevOrderIds = orders.map(o => o.id);
+
+        if (orders.length === 0) { document.getElementById('orders-list').innerHTML = '<div class="empty-state"><h3>No orders</h3></div>'; return; }
+        document.getElementById('orders-list').innerHTML = orders.map(o => `
+            <div class="order-card ${o.status === 'delivered' ? 'delivered' : 'active'} ${o.status === 'placed' ? 'new-order-flash' : ''}">
+                <div class="order-header">
+                    <span class="order-number">${o.order_number}</span>
+                    <span class="badge ${o.status === 'placed' ? 'badge-warning' : o.status === 'delivered' ? 'badge-success' : o.status === 'cancelled' ? 'badge-error' : 'badge-status'}">${statusLabels[o.status] || o.status}</span>
+                </div>
+                <div style="font-size: 13px; margin-bottom: 8px;">${o.items.map(i => `<span class="veg-icon ${i.is_veg ? '' : 'nonveg-icon'}" style="width:12px;height:12px;"></span>${i.name} × ${i.quantity}`).join(', ')}</div>
+                ${o.special_instructions ? `<div style="font-size: 12px; color: var(--secondary); margin-bottom: 8px; background:#FFF8F0; padding:6px 10px; border-radius:6px;">📝 ${o.special_instructions}</div>` : ''}
+                ${o.delivery_address ? `<div style="font-size: 12px; color: var(--text-light); margin-bottom: 8px;">📍 ${o.delivery_address.address_line}, ${o.delivery_address.city}</div>` : ''}
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-weight: 700;">${formatPrice(o.grand_total)}</span>
+                    <span class="order-time">${timeAgo(o.created_at)}</span>
+                </div>
+                ${o.status === 'placed' ? `
+                <div style="display: flex; gap: 8px; margin-top: 12px;">
+                    <button class="btn btn-green btn-sm" onclick="showAcceptOrder('${o.id}')">✓ Accept</button>
+                    <button class="btn btn-sm" style="border: 1px solid var(--border); color: var(--text-light);" onclick="showRejectOrder('${o.id}')">✕ Reject</button>
+                </div>` : ''}
+                ${o.status === 'accepted' ? `<button class="btn btn-orange btn-sm" style="margin-top: 12px;" onclick="updateOrder('${o.id}', 'preparing')">🍳 Start Preparing</button>` : ''}
+                ${o.status === 'preparing' ? `<div style="margin-top:12px;" id="partners-section-${o.id}">
+                    <div style="display:flex;gap:0;margin-bottom:8px;border-bottom:2px solid var(--border);">
+                        <button class="partner-tab active" id="tab-nearby-${o.id}" onclick="switchPartnerTab('${o.id}','nearby')" style="flex:1;padding:8px;font-size:12px;font-weight:600;border:none;background:none;cursor:pointer;border-bottom:2px solid var(--primary);margin-bottom:-2px;color:var(--primary);">🏍️ Nearby</button>
+                        <button class="partner-tab" id="tab-all-${o.id}" onclick="switchPartnerTab('${o.id}','all')" style="flex:1;padding:8px;font-size:12px;font-weight:600;border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px;color:var(--text-light);">👥 All Partners</button>
+                    </div>
+                    <div id="nearby-partners-${o.id}" style="margin-bottom:8px;max-height:300px;overflow-y:auto;"></div>
+                    <div id="all-partners-${o.id}" style="margin-bottom:8px;max-height:300px;overflow-y:auto;display:none;"></div>
+                    <button class="btn btn-primary btn-sm" onclick="assignFastest('${o.id}')">🚀 Auto-Assign Best Partner</button>
+                </div>` : ''}
+                ${o.status === 'partner_assigned' ? `<div style="margin-top:8px;padding:10px;background:#E8F8EF;border-radius:8px;"><div style="font-size:13px;color:#27ae60;font-weight:600;">✓ Partner assigned</div>${o.delivery_partner ? `<div style="font-size:12px;color:#666;margin-top:4px;">🏍️ ${o.delivery_partner.name || 'Partner'} is on the way</div>` : ''}</div>` : ''}
+            </div>
+        `).join('');
+        orders.filter(o => o.status === 'preparing').forEach(o => loadNearbyPartners(o.id));
+    } catch (e) { document.getElementById('orders-list').innerHTML = '<div class="empty-state"><h3>Failed to load</h3></div>'; }
+}
+
+function showAcceptOrder(id) {
+    document.getElementById('accept-order-id').value = id;
+    document.getElementById('prep-time-modal').classList.add('active');
+}
+
+function selectPrepTime(minutes, btn) {
+    selectedPrepTime = minutes;
+    document.querySelectorAll('#prep-time-modal .filter-chip').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+}
+
+async function confirmAccept() {
+    const id = document.getElementById('accept-order-id').value;
+    try {
+        await API.put('/orders/' + id + '/status', { status: 'accepted', estimated_prep_time: selectedPrepTime });
+        closeModal('prep-time-modal');
+        showToast('Order accepted!');
+        loadOrders();
+    } catch(e) { showToast(e.detail || 'Failed'); }
+}
+
+function showRejectOrder(id) {
+    document.getElementById('reject-order-id').value = id;
+    document.getElementById('reject-modal').classList.add('active');
+}
+
+async function confirmReject() {
+    const id = document.getElementById('reject-order-id').value;
+    const reason = document.getElementById('reject-reason').value;
+    try {
+        await API.put('/orders/' + id + '/status', { status: 'cancelled', cancel_reason: reason });
+        closeModal('reject-modal');
+        showToast('Order rejected');
+        loadOrders();
+    } catch(e) { showToast(e.detail || 'Failed'); }
+}
+
+async function updateOrder(id, status) {
+    try {
+        await API.put('/orders/' + id + '/status', { status });
+        showToast('Order ' + status);
+        loadOrders();
+    } catch (e) { showToast(e.detail || 'Failed'); }
+}
+
+function esc(s) { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
+
+function switchPartnerTab(orderId, tab) {
+    const nearbyEl = document.getElementById('nearby-partners-' + orderId);
+    const allEl = document.getElementById('all-partners-' + orderId);
+    const tabNearby = document.getElementById('tab-nearby-' + orderId);
+    const tabAll = document.getElementById('tab-all-' + orderId);
+    if (tab === 'nearby') {
+        nearbyEl.style.display = ''; allEl.style.display = 'none';
+        tabNearby.style.borderBottomColor = 'var(--primary)'; tabNearby.style.color = 'var(--primary)';
+        tabAll.style.borderBottomColor = 'transparent'; tabAll.style.color = 'var(--text-light)';
+    } else {
+        nearbyEl.style.display = 'none'; allEl.style.display = '';
+        tabAll.style.borderBottomColor = 'var(--primary)'; tabAll.style.color = 'var(--primary)';
+        tabNearby.style.borderBottomColor = 'transparent'; tabNearby.style.color = 'var(--text-light)';
+    }
+}
+
+function renderPartnerCard(p, orderId, isFastest) {
+    const onlineColor = p.is_online ? '#27ae60' : '#999';
+    const onlineText = p.is_online ? 'Online' : 'Offline';
+    const distText = p.distance_km !== null ? p.distance_km + ' km' : 'No location';
+    const etaText = p.eta_minutes !== null ? p.eta_minutes + ' min' : '--';
+    return `<div style="display:flex;align-items:center;gap:10px;padding:10px;background:${isFastest?'#FFF3E0':'#f8f9fa'};border-radius:10px;margin-bottom:6px;${isFastest?'border:2px solid #FC8019;':'border:1px solid #eee;'}">
+        <div style="width:38px;height:38px;border-radius:50%;background:${isFastest?'linear-gradient(135deg,#FC8019,#E23744)':'#e9ecef'};display:flex;align-items:center;justify-content:center;color:${isFastest?'white':'#666'};font-weight:700;font-size:14px;flex-shrink:0;">
+            ${p.photo ? '<img src="'+esc(p.photo)+'" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">' : esc(p.name[0])}
+        </div>
+        <div style="flex:1;min-width:0;">
+            <div style="font-weight:600;font-size:13px;display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+                ${esc(p.name)}
+                <span style="width:8px;height:8px;border-radius:50%;background:${onlineColor};display:inline-block;"></span>
+                <span style="font-size:10px;color:${onlineColor};">${onlineText}</span>
+                ${isFastest?'<span style="font-size:10px;background:#FC8019;color:white;padding:1px 6px;border-radius:10px;">FASTEST</span>':''}
+            </div>
+            <div style="font-size:11px;color:#666;">${esc(p.vehicle_type)} ${p.vehicle_number?'· '+esc(p.vehicle_number):''} · ★ ${p.rating.toFixed(1)} · ${p.active_orders} active</div>
+            <div style="font-size:11px;color:#999;">${distText} · ETA ${etaText}</div>
+        </div>
+        <div style="flex-shrink:0;">
+            <button class="btn btn-sm" data-order="${orderId}" data-partner="${p.id}" data-name="${esc(p.name)}" onclick="assignSpecificPartner(this.dataset.order,this.dataset.partner,this.dataset.name)" style="font-size:11px;padding:4px 10px;background:var(--primary);color:white;border:none;border-radius:6px;cursor:pointer;">Assign</button>
+        </div>
+    </div>`;
+}
+
+async function loadNearbyPartners(orderId) {
+    const nearbyContainer = document.getElementById('nearby-partners-' + orderId);
+    const allContainer = document.getElementById('all-partners-' + orderId);
+    if (!nearbyContainer) return;
+    try {
+        const data = await API.get('/orders/' + orderId + '/nearby-partners');
+        const nearby = data.partners || [];
+        const allPartners = data.all_partners || [];
+
+        if (nearby.length === 0) {
+            nearbyContainer.innerHTML = '<div style="font-size:12px;color:#e74c3c;padding:8px;background:#fdeaea;border-radius:8px;">No delivery partners online nearby. Check "All Partners" tab or use Auto-Assign.</div>';
+        } else {
+            nearbyContainer.innerHTML = nearby.map((p, i) => renderPartnerCard(p, orderId, i === 0)).join('');
+        }
+
+        if (allPartners.length === 0) {
+            allContainer.innerHTML = '<div style="font-size:12px;color:#999;padding:8px;background:#f8f9fa;border-radius:8px;">No delivery partners registered yet.</div>';
+        } else {
+            allContainer.innerHTML = allPartners.map((p) => renderPartnerCard(p, orderId, false)).join('');
+        }
+    } catch (e) { nearbyContainer.innerHTML = ''; }
+}
+
+async function assignFastest(id) {
+    try {
+        const result = await API.post('/orders/' + id + '/assign-partner');
+        if (result.assigned) {
+            showToast('✓ ' + (result.partner?.name || 'Partner') + ' assigned!');
+        } else {
+            showToast(result.message || 'No partners available');
+        }
+        loadOrders();
+    } catch (e) { showToast(e.detail || 'Failed to assign'); }
+}
+
+async function assignSpecificPartner(orderId, partnerId, partnerName) {
+    if (!confirm('Assign ' + partnerName + ' to this order?')) return;
+    try {
+        const result = await API.post('/orders/' + orderId + '/assign-specific-partner', { partner_id: partnerId });
+        if (result.assigned) {
+            showToast('✓ ' + (result.partner?.name || 'Partner') + ' assigned!');
+        } else {
+            showToast(result.message || 'Failed to assign');
+        }
+        loadOrders();
+    } catch (e) { showToast(e.detail || 'Failed to assign partner'); }
+}
+
+async function markReady(id) {
+    await assignFastest(id);
+}
+
+async function loadMenu() {
+    try {
+        const data = await API.get('/restaurant/menu');
+        const cats = data.categories || [];
+        if (cats.length === 0) { document.getElementById('menu-list').innerHTML = '<div class="empty-state"><h3>No menu items</h3><p>Add categories and items to get started</p></div>'; return; }
+        document.getElementById('menu-list').innerHTML = cats.map(c => `
+            <div class="card">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                    <h4 style="font-weight: 700;">${c.name}</h4>
+                    <button class="btn btn-sm" style="color: var(--primary); font-size: 12px;" onclick="deleteCategory('${c.id}')">Delete</button>
+                </div>
+                ${c.items.map(i => `
+                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border);">
+                        <div style="display: flex; gap: 10px; align-items: center;">
+                            ${i.photo ? `<img src="${i.photo}" style="width:50px;height:50px;border-radius:8px;object-fit:cover;">` : '<div style="width:50px;height:50px;border-radius:8px;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:20px;">🍽️</div>'}
+                            <div>
+                                <div style="display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600;">
+                                    <span class="veg-icon ${i.is_veg ? '' : 'nonveg-icon'}" style="width: 14px; height: 14px;"></span>
+                                    ${i.name}
+                                </div>
+                                <div style="font-size: 13px; color: var(--text-light);">${i.description || ''}</div>
+                            </div>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            <span style="font-weight: 700;">${formatPrice(i.price)}</span>
+                            <label class="toggle-switch">
+                                <input type="checkbox" ${i.is_available ? 'checked' : ''} onchange="toggleItem('${i.id}', this.checked)">
+                                <span class="toggle-slider"></span>
+                            </label>
+                            <button style="color: var(--primary); font-size: 12px;" onclick="deleteItem('${i.id}')">&#10005;</button>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+        `).join('');
+    } catch (e) { document.getElementById('menu-list').innerHTML = '<div class="empty-state"><h3>Failed to load</h3></div>'; }
+}
+
+async function loadAnalytics() {
+    try {
+        const [summary, chartData] = await Promise.all([
+            API.get('/restaurant/analytics'),
+            API.get('/restaurant/analytics/chart-data')
+        ]);
+
+        document.getElementById('analytics-content').innerHTML = `
+            <div class="stats-grid">
+                <div class="stat-card" style="border-left:4px solid var(--green);"><div class="value">${summary.today.orders}</div><div class="label">Today's Orders</div></div>
+                <div class="stat-card" style="border-left:4px solid var(--secondary);"><div class="value">${formatPrice(summary.today.revenue)}</div><div class="label">Today's Revenue</div></div>
+                <div class="stat-card" style="border-left:4px solid var(--blue);"><div class="value">${summary.week.orders}</div><div class="label">This Week</div></div>
+                <div class="stat-card" style="border-left:4px solid var(--primary);"><div class="value">${formatPrice(summary.month.revenue)}</div><div class="label">Month Revenue</div></div>
+            </div>
+
+            <div class="card">
+                <h4 style="font-weight:700;margin-bottom:12px;">Revenue Trend (7 Days)</h4>
+                <div class="chart-container"><canvas id="revenueChart"></canvas></div>
+            </div>
+
+            <div class="card">
+                <h4 style="font-weight:700;margin-bottom:12px;">Peak Hours Today</h4>
+                <div class="chart-container"><canvas id="peakHoursChart"></canvas></div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                <div class="card">
+                    <h4 style="font-weight:700;margin-bottom:12px;">Top Items</h4>
+                    <div class="chart-container"><canvas id="topItemsChart"></canvas></div>
+                </div>
+                <div class="card">
+                    <h4 style="font-weight:700;margin-bottom:12px;">Order Status</h4>
+                    <div class="chart-container"><canvas id="statusChart"></canvas></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h4 style="font-weight:700;margin-bottom:12px;">Performance</h4>
+                <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);"><span>Rating</span><span style="font-weight:700;">★ ${(summary.rating || 0).toFixed(1)} (${summary.total_ratings} reviews)</span></div>
+                <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);"><span>Total Orders</span><span style="font-weight:700;">${summary.total_orders}</span></div>
+                <div style="display:flex;justify-content:space-between;padding:8px 0;"><span>All-Time Revenue</span><span style="font-weight:700;">${formatPrice(summary.month.revenue)}</span></div>
+            </div>`;
+
+        renderRevenueChart(chartData.daily_revenue);
+        renderPeakHoursChart(chartData.peak_hours);
+        renderTopItemsChart(chartData.top_items);
+        renderStatusChart(chartData.order_status_distribution);
+    } catch (e) { document.getElementById('analytics-content').innerHTML = '<div class="empty-state"><h3>Failed to load analytics</h3></div>'; }
+}
+
+function renderRevenueChart(data) {
+    new Chart(document.getElementById('revenueChart'), {
+        type: 'line',
+        data: {
+            labels: data.map(d => d.date),
+            datasets: [{
+                label: 'Revenue (₹)', data: data.map(d => d.revenue),
+                borderColor: '#E23744', backgroundColor: 'rgba(226,55,68,0.1)',
+                fill: true, tension: 0.4, borderWidth: 2, pointRadius: 4
+            }, {
+                label: 'Orders', data: data.map(d => d.orders),
+                borderColor: '#FC8019', backgroundColor: 'rgba(252,128,25,0.1)',
+                fill: false, tension: 0.4, borderWidth: 2, pointRadius: 4, yAxisID: 'y1'
+            }]
+        },
+        options: { responsive: true, maintainAspectRatio: false,
+            scales: { y: { beginAtZero: true }, y1: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false } } }
+        }
+    });
+}
+
+function renderPeakHoursChart(data) {
+    new Chart(document.getElementById('peakHoursChart'), {
+        type: 'bar',
+        data: {
+            labels: data.map(d => d.hour),
+            datasets: [{ label: 'Orders', data: data.map(d => d.orders), backgroundColor: 'rgba(252,128,25,0.6)', borderColor: '#FC8019', borderWidth: 1, borderRadius: 4 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+    });
+}
+
+function renderTopItemsChart(data) {
+    if (!data || data.length === 0) return;
+    new Chart(document.getElementById('topItemsChart'), {
+        type: 'doughnut',
+        data: {
+            labels: data.map(d => d.name),
+            datasets: [{ data: data.map(d => d.orders), backgroundColor: ['#E23744','#FC8019','#48C479','#2D7BF6','#9B59B6','#E67E22','#1ABC9C','#34495E'] }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } } } }
+    });
+}
+
+function renderStatusChart(data) {
+    if (!data || data.length === 0) return;
+    const statusColors = { placed:'#FC8019', accepted:'#2D7BF6', preparing:'#9B59B6', partner_assigned:'#E67E22', picked_up:'#1ABC9C', on_the_way:'#3498DB', delivered:'#48C479', cancelled:'#E23744' };
+    new Chart(document.getElementById('statusChart'), {
+        type: 'pie',
+        data: {
+            labels: data.map(d => d.status),
+            datasets: [{ data: data.map(d => d.count), backgroundColor: data.map(d => statusColors[d.status] || '#ccc') }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } } } }
+    });
+}
+
+async function loadSubscription() {
+    try {
+        const [plans, sub] = await Promise.all([
+            API.get('/restaurant/subscription-plans'),
+            API.get('/restaurant/subscription')
+        ]);
+
+        const currentPlan = sub.current;
+        document.getElementById('subscription-content').innerHTML = `
+            ${currentPlan ? `
+            <div class="card" style="border-left:4px solid var(--green);">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <div>
+                        <div style="font-weight:700;font-size:18px;">${currentPlan.plan_name} Plan</div>
+                        <div style="font-size:13px;color:var(--text-light);">Active until ${formatDate(currentPlan.end_date)}</div>
+                    </div>
+                    <span class="badge badge-success">ACTIVE</span>
+                </div>
+                <div style="margin-top:12px;display:flex;gap:16px;">
+                    <div><span style="font-weight:700;">${formatPrice(currentPlan.plan_amount)}</span>/month</div>
+                    <div>Items: <span style="font-weight:700;">${currentPlan.item_limit === -1 ? 'Unlimited' : currentPlan.item_limit}</span></div>
+                </div>
+            </div>` : `
+            <div class="card" style="text-align:center;padding:24px;">
+                <div style="font-size:36px;margin-bottom:8px;">📋</div>
+                <h3 style="font-weight:700;">No Active Subscription</h3>
+                <p style="color:var(--text-light);font-size:14px;">Choose a plan below to get started</p>
+            </div>`}
+
+            <h3 style="font-weight:700;margin:20px 0 12px;">Available Plans</h3>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;">
+                ${plans.plans.map((p, i) => `
+                    <div class="plan-card ${i === 1 ? 'recommended' : ''}">
+                        <h4 style="font-size:18px;font-weight:700;margin-bottom:8px;">${p.name}</h4>
+                        <div class="plan-price">${formatPrice(p.price)}<span>/month</span></div>
+                        <div style="margin:16px 0;font-size:13px;color:var(--text-light);">
+                            ${p.item_limit === -1 ? 'Unlimited items' : `Up to ${p.item_limit} items`}
+                        </div>
+                        <ul style="list-style:none;text-align:left;margin-bottom:16px;">
+                            ${p.features.map(f => `<li style="font-size:13px;padding:4px 0;color:var(--text);">✓ ${f}</li>`).join('')}
+                        </ul>
+                        <button class="btn ${i === 1 ? 'btn-primary' : 'btn-secondary'}" onclick="subscribePlan('${p.key}')">${currentPlan && currentPlan.plan_name.toLowerCase() === p.key ? 'Current Plan' : 'Subscribe'}</button>
+                    </div>
+                `).join('')}
+            </div>
+
+            ${sub.history && sub.history.length > 0 ? `
+            <h3 style="font-weight:700;margin:24px 0 12px;">Subscription History</h3>
+            <div class="card">
+                ${sub.history.map(s => `
+                    <div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);">
+                        <div><span style="font-weight:600;">${s.plan_name}</span><br><span style="font-size:12px;color:var(--text-light);">${formatDate(s.start_date)} - ${formatDate(s.end_date)}</span></div>
+                        <div><span class="badge ${s.status === 'active' ? 'badge-success' : 'badge-status'}">${s.status}</span><br><span style="font-weight:600;">${formatPrice(s.plan_amount)}</span></div>
+                    </div>
+                `).join('')}
+            </div>` : ''}`;
+    } catch(e) { document.getElementById('subscription-content').innerHTML = '<div class="empty-state"><h3>Failed to load</h3></div>'; }
+}
+
+async function subscribePlan(planKey) {
+    try {
+        await API.post('/restaurant/subscription/subscribe?plan_key=' + planKey);
+        showToast('Subscribed successfully!');
+        loadSubscription();
+    } catch(e) { showToast(e.detail || 'Failed'); }
+}
+
+function loadSettings() {
+    if (!restaurantProfile) return;
+    const r = restaurantProfile;
+    const hasLocation = r.lat && r.lng && !(Math.abs(r.lat - 13.2172) < 0.001 && Math.abs(r.lng - 79.1003) < 0.001);
+    document.getElementById('settings-content').innerHTML = `
+        <div class="card">
+            <h3 style="font-weight: 700; margin-bottom: 16px;">Restaurant Settings</h3>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                <span style="font-weight: 600;">Open for Orders</span>
+                <label class="toggle-switch"><input type="checkbox" ${r.is_open ? 'checked' : ''} onchange="toggleOpen(this.checked)"><span class="toggle-slider"></span></label>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                <span style="font-weight: 600;">Temporarily Closed</span>
+                <label class="toggle-switch"><input type="checkbox" ${r.is_temporarily_closed ? 'checked' : ''} onchange="toggleTempClosed(this.checked)"><span class="toggle-slider"></span></label>
+            </div>
+            <div style="padding-top: 12px; border-top: 1px solid var(--border);">
+                <p style="font-size: 13px; color: var(--text-light); padding:4px 0;"><strong>Status:</strong> ${r.is_approved ? '✅ Approved' : '⏳ Pending Approval'}</p>
+                <p style="font-size: 13px; color: var(--text-light); padding:4px 0;"><strong>FSSAI:</strong> ${r.fssai || 'Not set'}</p>
+                <p style="font-size: 13px; color: var(--text-light); padding:4px 0;"><strong>Address:</strong> ${r.address}</p>
+                <p style="font-size: 13px; color: var(--text-light); padding:4px 0;"><strong>Rating:</strong> ★ ${(r.rating||0).toFixed(1)} (${r.total_ratings} reviews)</p>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3 style="font-weight:700;margin-bottom:6px;">📍 Restaurant Location</h3>
+            <p style="font-size:13px;color:var(--text-light);margin-bottom:14px;">
+                ${hasLocation
+                    ? `Current: <strong>${r.address}</strong> <span style="color:var(--green);">(${r.lat?.toFixed(5)}, ${r.lng?.toFixed(5)})</span>`
+                    : '<span style="color:#FC8019;font-weight:600;">⚠️ Location not set — delivery radius and ETA won\'t work correctly!</span>'}
+            </p>
+            <div style="display:flex;gap:8px;margin-bottom:10px;">
+                <button type="button" onclick="useGPSForSettings()" style="flex:1;padding:10px;background:var(--primary-light);color:var(--primary);border:1.5px solid var(--primary);border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;">📍 Use My Current Location</button>
+            </div>
+            <div style="position:relative;">
+                <svg style="position:absolute;left:10px;top:50%;transform:translateY(-50%);z-index:1;" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-light)" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+                <input id="settings-addr-input" type="text" placeholder="Search street, area or landmark in Chittoor..." autocomplete="off"
+                    value="${r.address || ''}"
+                    style="width:100%;padding:11px 11px 11px 32px;border:1.5px solid var(--border);border-radius:10px;font-size:13px;font-family:inherit;outline:none;box-sizing:border-box;"
+                    oninput="onRestaurantLocationSearch(this.value, 'settings')"
+                    onfocus="this.style.borderColor='var(--primary)'" onblur="setTimeout(()=>hideSuggestions('settings-addr-suggestions'),200)">
+                <div id="settings-addr-spinner" style="display:none;position:absolute;right:10px;top:50%;transform:translateY(-50%);width:14px;height:14px;border:2px solid var(--border);border-top-color:var(--primary);border-radius:50%;animation:spin .7s linear infinite;"></div>
+            </div>
+            <div id="settings-addr-suggestions" style="display:none;border:1.5px solid var(--border);border-radius:10px;margin-top:4px;overflow:hidden;max-height:200px;overflow-y:auto;background:white;box-shadow:0 6px 20px rgba(0,0,0,0.1);"></div>
+            <input type="hidden" id="settings-lat" value="${r.lat || ''}">
+            <input type="hidden" id="settings-lng" value="${r.lng || ''}">
+            <div id="settings-location-status" style="font-size:12px;margin-top:6px;min-height:16px;color:var(--text-light);"></div>
+            <button class="btn btn-primary" style="width:100%;margin-top:12px;" onclick="saveLocationFromSettings()">Save Location</button>
+        </div>
+
+        <div class="card">
+            <h3 style="font-weight:700;margin-bottom:16px;">Update Logo</h3>
+            ${r.logo ? `<img src="${r.logo}" style="width:80px;height:80px;border-radius:12px;object-fit:cover;margin-bottom:12px;">` : ''}
+            <input type="file" id="logo-upload" accept="image/*" onchange="uploadLogo()">
+        </div>`;
+}
+
+async function toggleOpen(val) { try { await API.put('/restaurant/profile', { is_open: val }); restaurantProfile.is_open = val; showToast(val ? 'Now open' : 'Now closed'); } catch(e) { showToast('Failed'); } }
+async function toggleTempClosed(val) { try { await API.put('/restaurant/profile', { is_temporarily_closed: val }); restaurantProfile.is_temporarily_closed = val; showToast(val ? 'Temporarily closed' : 'Reopened'); } catch(e) { showToast('Failed'); } }
+
+async function uploadLogo() {
+    const file = document.getElementById('logo-upload').files[0];
+    if (!file) return;
+    const formData = new FormData();
+    formData.append('file', file);
+    try {
+        const result = await API.upload('/uploads/image', formData);
+        await API.put('/restaurant/profile', { logo: result.url });
+        showToast('Logo updated');
+        restaurantProfile = await API.get('/restaurant/profile');
+        loadSettings();
+    } catch(e) { showToast('Upload failed'); }
+}
+
+function showAddCategory() { document.getElementById('add-category-modal').classList.add('active'); }
+function showAddItem() {
+    loadCategoriesForSelect();
+    document.getElementById('add-item-modal').classList.add('active');
+}
+function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+
+async function loadCategoriesForSelect() {
+    try {
+        const data = await API.get('/restaurant/menu');
+        const sel = document.getElementById('item-cat');
+        sel.innerHTML = (data.categories || []).map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+    } catch(e) {}
+}
+
+async function addCategory() {
+    const name = document.getElementById('cat-name').value.trim();
+    if (!name) { showToast('Enter category name'); return; }
+    try { await API.post('/restaurant/menu/categories', { name }); closeModal('add-category-modal'); showToast('Category added'); loadMenu(); } catch(e) { showToast(e.detail || 'Failed'); }
+}
+
+async function addItem() {
+    let photoUrl = null;
+    const photoFile = document.getElementById('item-photo').files[0];
+    if (photoFile) {
+        const formData = new FormData();
+        formData.append('file', photoFile);
+        try {
+            const uploadResult = await API.upload('/uploads/image', formData);
+            photoUrl = uploadResult.url;
+        } catch(e) { showToast('Photo upload failed'); }
+    }
+
+    const data = {
+        category_id: document.getElementById('item-cat').value || null,
+        name: document.getElementById('item-name').value.trim(),
+        description: document.getElementById('item-desc').value.trim(),
+        price: parseFloat(document.getElementById('item-price').value),
+        is_veg: document.getElementById('item-veg').checked,
+        photo: photoUrl
+    };
+    if (!data.name || !data.price) { showToast('Enter name and price'); return; }
+    try { await API.post('/restaurant/menu/items', data); closeModal('add-item-modal'); showToast('Item added'); loadMenu(); } catch(e) { showToast(e.detail || 'Failed'); }
+}
+
+async function toggleItem(id, available) {
+    try { await API.put('/restaurant/menu/items/' + id, { is_available: available }); } catch(e) { showToast('Failed'); loadMenu(); }
+}
+
+async function deleteItem(id) {
+    if (!confirm('Delete this item?')) return;
+    try { await API.delete('/restaurant/menu/items/' + id); showToast('Item deleted'); loadMenu(); } catch(e) { showToast('Failed'); }
+}
+
+async function deleteCategory(id) {
+    if (!confirm('Delete this category and all its items?')) return;
+    try { await API.delete('/restaurant/menu/categories/' + id); showToast('Category deleted'); loadMenu(); } catch(e) { showToast('Failed'); }
+}
+
+async function setupRestaurant() {
+    let logoUrl = null;
+    const logoFile = document.getElementById('s-logo').files[0];
+    if (logoFile) {
+        const formData = new FormData();
+        formData.append('file', logoFile);
+        try {
+            const result = await API.upload('/uploads/image', formData);
+            logoUrl = result.url;
+        } catch(e) {}
+    }
+
+    const lat = parseFloat(document.getElementById('s-lat').value) || null;
+    const lng = parseFloat(document.getElementById('s-lng').value) || null;
+
+    if (!lat || !lng) {
+        showToast('Please set your restaurant location using GPS or search');
+        return;
+    }
+
+    const data = {
+        name: document.getElementById('s-name').value.trim(),
+        address: document.getElementById('s-address').value.trim(),
+        pincode: document.getElementById('s-pincode').value.trim(),
+        cuisine_types: document.getElementById('s-cuisine').value.split(',').map(s => s.trim()).filter(Boolean),
+        open_time: document.getElementById('s-open').value.trim() || '09:00',
+        close_time: document.getElementById('s-close').value.trim() || '22:00',
+        is_veg: document.getElementById('s-veg').checked,
+        logo: logoUrl,
+        lat, lng, city: 'Chittoor'
+    };
+    if (!data.name || !data.address || !data.pincode) { showToast('Fill all required fields (Name, Address, Pincode)'); return; }
+    try {
+        await API.post('/restaurant/setup', data);
+        showToast('Restaurant submitted for approval!');
+        setTimeout(() => location.reload(), 1000);
+    } catch(e) { showToast(e.detail || 'Failed'); }
+}
+
+// ── Restaurant location search (Nominatim) ────────────────────────────────────
+let _restLocTimers = {};
+
+function onRestaurantLocationSearch(query, prefix) {
+    clearTimeout(_restLocTimers[prefix]);
+    const suggestionsId = prefix === 's' ? 's-addr-suggestions' : 'settings-addr-suggestions';
+    const spinnerId = prefix === 's' ? 's-addr-spinner' : 'settings-addr-spinner';
+    if (query.length < 3) { hideSuggestions(suggestionsId); return; }
+    document.getElementById(spinnerId).style.display = 'block';
+    _restLocTimers[prefix] = setTimeout(() => nominatimRestaurantSearch(query, prefix), 350);
+}
+
+function hideSuggestions(id) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+}
+
+async function nominatimRestaurantSearch(query, prefix) {
+    const suggestionsId = prefix === 's' ? 's-addr-suggestions' : 'settings-addr-suggestions';
+    const spinnerId = prefix === 's' ? 's-addr-spinner' : 'settings-addr-spinner';
+    const spinner = document.getElementById(spinnerId);
+    const suggestions = document.getElementById(suggestionsId);
+    try {
+        const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query + ' Chittoor Andhra Pradesh')}&format=json&limit=6&addressdetails=1&accept-language=en`;
+        const res = await fetch(url, { headers: { 'Accept-Language': 'en' } });
+        const results = await res.json();
+        spinner.style.display = 'none';
+
+        if (!results.length) {
+            suggestions.innerHTML = '<div style="padding:12px;font-size:13px;color:var(--text-light);text-align:center;">No results. Try a different search.</div>';
+            suggestions.style.display = 'block';
+            return;
+        }
+
+        suggestions.innerHTML = results.map(r => {
+            const a = r.address || {};
+            const shortName = a.road || a.suburb || a.neighbourhood || a.village || a.city_district || a.city || r.display_name.split(',')[0];
+            const longName = r.display_name.length > 70 ? r.display_name.substring(0, 70) + '...' : r.display_name;
+            return `<div onclick="selectRestaurantLocation(${r.lat}, ${r.lon}, '${longName.replace(/'/g,"\\'")}', '${prefix}');"
+                style="padding:11px 14px;cursor:pointer;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;"
+                onmouseover="this.style.background='var(--primary-light)'" onmouseout="this.style.background='white'">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="var(--primary)" style="flex-shrink:0;"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/></svg>
+                <div style="min-width:0;">
+                    <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${shortName}</div>
+                    <div style="font-size:11px;color:var(--text-light);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${longName}</div>
+                </div>
+            </div>`;
+        }).join('');
+        suggestions.style.display = 'block';
+    } catch {
+        spinner.style.display = 'none';
+    }
+}
+
+function selectRestaurantLocation(lat, lng, address, prefix) {
+    if (prefix === 's') {
+        document.getElementById('s-address').value = address;
+        document.getElementById('s-lat').value = lat;
+        document.getElementById('s-lng').value = lng;
+        document.getElementById('s-addr-suggestions').style.display = 'none';
+        document.getElementById('s-location-status').innerHTML = `<span style="color:var(--green);">✓ Location pinned: ${parseFloat(lat).toFixed(5)}, ${parseFloat(lng).toFixed(5)}</span>`;
+    } else {
+        document.getElementById('settings-addr-input').value = address;
+        document.getElementById('settings-lat').value = lat;
+        document.getElementById('settings-lng').value = lng;
+        document.getElementById('settings-addr-suggestions').style.display = 'none';
+        document.getElementById('settings-location-status').innerHTML = `<span style="color:var(--green);">✓ Location pinned: ${parseFloat(lat).toFixed(5)}, ${parseFloat(lng).toFixed(5)}</span>`;
+    }
+}
+
+async function useGPSForSetup() {
+    if (!navigator.geolocation) { showToast('GPS not available'); return; }
+    document.getElementById('s-location-status').innerHTML = '<span style="color:var(--primary);">⏳ Getting GPS...</span>';
+    navigator.geolocation.getCurrentPosition(
+        async pos => {
+            const lat = pos.coords.latitude, lng = pos.coords.longitude;
+            document.getElementById('s-lat').value = lat;
+            document.getElementById('s-lng').value = lng;
+            try {
+                const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`, { headers: { 'Accept-Language': 'en' } });
+                const d = await res.json();
+                const a = d.address || {};
+                const addr = [a.road, a.suburb, a.city_district, a.city].filter(Boolean).join(', ') || d.display_name;
+                document.getElementById('s-address').value = addr;
+                document.getElementById('s-location-status').innerHTML = `<span style="color:var(--green);">✓ GPS location set: ${addr}</span>`;
+            } catch {
+                document.getElementById('s-location-status').innerHTML = `<span style="color:var(--green);">✓ GPS location set (${lat.toFixed(5)}, ${lng.toFixed(5)})</span>`;
+            }
+        },
+        () => { document.getElementById('s-location-status').innerHTML = '<span style="color:var(--primary);">⚠️ GPS failed. Try searching manually.</span>'; },
+        { enableHighAccuracy: true, timeout: 10000 }
+    );
+}
+
+async function useGPSForSettings() {
+    if (!navigator.geolocation) { showToast('GPS not available'); return; }
+    document.getElementById('settings-location-status').innerHTML = '<span style="color:var(--primary);">⏳ Getting GPS...</span>';
+    navigator.geolocation.getCurrentPosition(
+        async pos => {
+            const lat = pos.coords.latitude, lng = pos.coords.longitude;
+            document.getElementById('settings-lat').value = lat;
+            document.getElementById('settings-lng').value = lng;
+            try {
+                const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`, { headers: { 'Accept-Language': 'en' } });
+                const d = await res.json();
+                const a = d.address || {};
+                const addr = [a.road, a.suburb, a.city_district, a.city].filter(Boolean).join(', ') || d.display_name;
+                document.getElementById('settings-addr-input').value = addr;
+                document.getElementById('settings-location-status').innerHTML = `<span style="color:var(--green);">✓ GPS set: ${addr}</span>`;
+            } catch {
+                document.getElementById('settings-location-status').innerHTML = `<span style="color:var(--green);">✓ GPS set (${lat.toFixed(5)}, ${lng.toFixed(5)})</span>`;
+            }
+        },
+        () => { document.getElementById('settings-location-status').innerHTML = '<span style="color:var(--primary);">⚠️ GPS failed. Try searching manually.</span>'; },
+        { enableHighAccuracy: true, timeout: 10000 }
+    );
+}
+
+async function saveLocationFromSettings() {
+    const lat = parseFloat(document.getElementById('settings-lat').value);
+    const lng = parseFloat(document.getElementById('settings-lng').value);
+    const address = document.getElementById('settings-addr-input').value.trim();
+    if (!lat || !lng) { showToast('Please pick a location first'); return; }
+    try {
+        await API.put('/restaurant/profile', { lat, lng, address });
+        restaurantProfile.lat = lat;
+        restaurantProfile.lng = lng;
+        restaurantProfile.address = address;
+        showToast('Location saved!');
+        document.getElementById('settings-location-status').innerHTML = '<span style="color:var(--green);">✓ Saved successfully</span>';
+    } catch(e) { showToast(e.detail || 'Failed to save location'); }
+}
+
+function logout() { API.clearAuth(); NotificationManager.destroy(); location.href = '/dashboard/login'; }
+
+init();
+setInterval(loadOrders, 15000);
+</script>
+{% endblock %}

@@ -1,0 +1,535 @@
+{% extends "shared/base.html" %}
+{% block title %}ChittoorEats - Food Delivery in Chittoor{% endblock %}
+{% block body %}
+<div class="container" style="padding-bottom: 70px;">
+    <header class="header">
+        <div>
+            <div class="logo">Chittoor<span>Eats</span></div>
+            <button id="location-btn" onclick="openLocationSheet()" style="display:flex;align-items:center;gap:4px;font-size:12px;color:var(--text-light);background:none;border:none;padding:0;cursor:pointer;max-width:200px;">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="var(--primary)"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/></svg>
+                <span id="location-text" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Detecting location...</span>
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="var(--text-light)" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+        </div>
+        <div style="display: flex; gap: 12px; align-items: center;">
+            <button onclick="openNotifications()" style="position:relative;font-size:18px;background:none;border:none;cursor:pointer;">🔔<span id="notif-badge" style="display:none;position:absolute;top:-4px;right:-6px;background:var(--primary);color:white;width:16px;height:16px;border-radius:50%;font-size:10px;align-items:center;justify-content:center;font-weight:700;">0</span></button>
+            <a href="/cart" style="position: relative;">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 002 1.61h9.72a2 2 0 002-1.61L23 6H6"/></svg>
+                <span id="cart-badge" style="position: absolute; top: -6px; right: -6px; background: var(--primary); color: white; font-size: 10px; font-weight: 700; width: 18px; height: 18px; border-radius: 50%; display: none; align-items: center; justify-content: center;"></span>
+            </a>
+            <a href="#" id="user-btn" style="width: 32px; height: 32px; border-radius: 50%; background: var(--primary-light); display: flex; align-items: center; justify-content: center;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            </a>
+        </div>
+    </header>
+
+    <div id="active-order-banner" style="display:none;background:linear-gradient(135deg,#1a1a2e,#16213e);color:white;border-radius:14px;padding:14px 16px;margin-top:12px;cursor:pointer;" onclick="location.href=document.getElementById('active-order-banner').dataset.href">
+        <div style="display:flex;align-items:center;gap:12px;">
+            <div style="font-size:28px;animation:scooterBounce 1s ease-in-out infinite alternate;">🛵</div>
+            <div style="flex:1;">
+                <div style="font-size:11px;opacity:0.7;font-weight:600;letter-spacing:0.5px;text-transform:uppercase;">Active Order</div>
+                <div style="font-weight:700;font-size:14px;margin-top:2px;" id="active-order-status">Your food is on its way</div>
+                <div style="font-size:12px;opacity:0.7;margin-top:2px;" id="active-order-eta"></div>
+            </div>
+            <div style="font-size:18px;opacity:0.5;">›</div>
+        </div>
+    </div>
+    <style>@keyframes scooterBounce{from{transform:translateY(0)}to{transform:translateY(-4px)}}</style>
+
+    <div id="notif-permission-banner" style="display:none;background:linear-gradient(135deg,#E23744,#FC8019);border-radius:var(--radius);padding:14px 16px;margin-top:12px;color:white;">
+        <div style="display:flex;align-items:flex-start;gap:12px;">
+            <div style="font-size:24px;line-height:1;">🔔</div>
+            <div style="flex:1;">
+                <div style="font-weight:700;font-size:14px;margin-bottom:4px;">Stay updated on your orders</div>
+                <div style="font-size:12px;opacity:0.9;">Get real-time alerts when your food is being prepared and out for delivery.</div>
+            </div>
+            <button onclick="document.getElementById('notif-permission-banner').style.display='none'" style="color:white;opacity:0.7;font-size:18px;line-height:1;background:none;border:none;cursor:pointer;">✕</button>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:12px;">
+            <button onclick="requestNotificationPermission()" class="btn btn-sm" style="background:white;color:var(--primary);font-weight:700;flex:1;">Enable Notifications</button>
+            <button onclick="document.getElementById('notif-permission-banner').style.display='none'" class="btn btn-sm" style="background:rgba(255,255,255,0.2);color:white;flex:1;">Not Now</button>
+        </div>
+    </div>
+
+    <div class="hero-food-strip" aria-hidden="true">
+        <span>🍛</span><span>🥘</span><span>🛵</span><span>🥤</span>
+    </div>
+
+    <div class="search-bar" style="margin-top: 16px;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+        <input type="text" id="search-input" placeholder="Search restaurants or dishes...">
+    </div>
+
+    <div class="filter-chips" id="cuisine-filters">
+        <button class="filter-chip active" data-cuisine="">All</button>
+        <button class="filter-chip" data-cuisine="South Indian">South Indian</button>
+        <button class="filter-chip" data-cuisine="Biryani">Biryani</button>
+        <button class="filter-chip" data-cuisine="Chinese">Chinese</button>
+        <button class="filter-chip" data-cuisine="Street Food">Street Food</button>
+        <button class="filter-chip" data-cuisine="North Indian">North Indian</button>
+        <button class="filter-chip" data-cuisine="Desserts">Desserts</button>
+    </div>
+
+    <div id="restaurants-list" style="margin-top: 12px;">
+        <div class="loading"><div class="spinner"></div><span>Finding restaurants near you...</span></div>
+    </div>
+</div>
+
+<div id="cart-summary" class="cart-summary" style="display: none;">
+    <div class="cart-bar" onclick="location.href='/cart'">
+        <span class="cart-count"><span id="cart-count-text">0 items</span></span>
+        <span style="display: flex; align-items: center; gap: 8px;">
+            <span class="cart-total" id="cart-total-text">₹0</span>
+            <span style="font-size: 12px;">VIEW CART →</span>
+        </span>
+    </div>
+</div>
+
+<nav class="bottom-nav">
+    <a href="/" class="active">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+        Home
+    </a>
+    <a href="/my-orders">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        Orders
+    </a>
+    <a href="#" id="nav-profile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        Profile
+    </a>
+</nav>
+
+<div id="pwa-install" class="pwa-install-banner">
+    <div style="flex: 1;">
+        <div style="font-weight: 700; font-size: 14px;">Install ChittoorEats</div>
+        <div style="font-size: 12px; color: var(--text-light);">Get quick access from your home screen</div>
+    </div>
+    <button class="btn btn-primary btn-sm" onclick="installPWA()">Install</button>
+    <button onclick="this.parentElement.classList.remove('show')" style="color: var(--text-light);">✕</button>
+</div>
+
+<!-- Location bottom sheet -->
+<div id="location-sheet-overlay" onclick="closeLocationSheet()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:200;"></div>
+<div id="location-sheet" style="display:none;position:fixed;bottom:0;left:0;right:0;background:white;border-radius:20px 20px 0 0;z-index:201;padding:24px;max-width:600px;margin:0 auto;box-shadow:0 -8px 40px rgba(0,0,0,0.15);">
+    <div style="width:40px;height:4px;background:var(--border);border-radius:4px;margin:0 auto 20px;"></div>
+    <h3 style="font-size:18px;font-weight:700;margin-bottom:6px;">Your Delivery Location</h3>
+    <p style="font-size:13px;color:var(--text-light);margin-bottom:20px;">We need your location to show nearby restaurants and accurate delivery times.</p>
+
+    <button id="use-gps-btn" onclick="useCurrentLocation()" style="width:100%;display:flex;align-items:center;gap:14px;padding:16px;border:2px solid var(--primary);border-radius:var(--radius);background:var(--primary-light);margin-bottom:12px;cursor:pointer;">
+        <div style="width:44px;height:44px;border-radius:50%;background:var(--primary);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="white"><path d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3A8.994 8.994 0 0013 3.06V1h-2v2.06A8.994 8.994 0 003.06 11H1v2h2.06A8.994 8.994 0 0011 20.94V23h2v-2.06A8.994 8.994 0 0020.94 13H23v-2h-2.06zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/></svg>
+        </div>
+        <div style="text-align:left;">
+            <div style="font-weight:700;font-size:14px;color:var(--primary);">Use My Current Location</div>
+            <div style="font-size:12px;color:var(--text-light);margin-top:2px;">Automatically detect using GPS</div>
+        </div>
+    </button>
+
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
+        <div style="flex:1;height:1px;background:var(--border);"></div>
+        <span style="font-size:12px;color:var(--text-light);">or search your area</span>
+        <div style="flex:1;height:1px;background:var(--border);"></div>
+    </div>
+
+    <div style="position:relative;">
+        <div style="position:relative;">
+            <svg style="position:absolute;left:12px;top:50%;transform:translateY(-50%);" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-light)" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+            <input id="location-search-input" type="text" placeholder="Search area, street, landmark..." autocomplete="off"
+                style="width:100%;padding:14px 14px 14px 38px;border:1.5px solid var(--border);border-radius:var(--radius);font-size:14px;font-family:inherit;outline:none;box-sizing:border-box;"
+                onfocus="this.style.borderColor='var(--primary)'"
+                oninput="onLocationSearch(this.value)">
+            <div id="loc-search-spinner" style="display:none;position:absolute;right:12px;top:50%;transform:translateY(-50%);width:16px;height:16px;border:2px solid var(--border);border-top-color:var(--primary);border-radius:50%;animation:spin .7s linear infinite;"></div>
+        </div>
+        <div id="location-suggestions" style="display:none;position:absolute;left:0;right:0;top:calc(100% + 4px);background:white;border:1.5px solid var(--border);border-radius:12px;z-index:10;box-shadow:0 8px 24px rgba(0,0,0,0.12);overflow:hidden;max-height:240px;overflow-y:auto;"></div>
+    </div>
+
+    <div id="gps-status" style="margin-top:12px;font-size:12px;color:var(--text-light);text-align:center;min-height:18px;"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let allRestaurants = [];
+let activeCuisine = '';
+let searchQuery = '';
+let userLat = 13.2172;
+let userLng = 79.1003;
+
+// ── Location helpers ──────────────────────────────────────────────────────────
+function getSavedLocation() {
+    try { return JSON.parse(localStorage.getItem('ce_location')); } catch { return null; }
+}
+function saveLocation(lat, lng, name) {
+    localStorage.setItem('ce_location', JSON.stringify({ lat, lng, name }));
+}
+
+async function reverseGeocode(lat, lng) {
+    try {
+        const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`,
+            { headers: { 'Accept-Language': 'en' } }
+        );
+        const data = await res.json();
+        const a = data.address || {};
+        return a.suburb || a.neighbourhood || a.quarter || a.village ||
+               a.town || a.city_district || a.city || 'Your Location';
+    } catch { return 'Your Location'; }
+}
+
+function setLocationText(name) {
+    document.getElementById('location-text').textContent = name;
+}
+
+async function useCurrentLocation() {
+    const btn = document.getElementById('use-gps-btn');
+    const status = document.getElementById('gps-status');
+    if (!navigator.geolocation) {
+        status.textContent = 'GPS not available on this device.';
+        return;
+    }
+    btn.style.opacity = '0.6';
+    btn.style.pointerEvents = 'none';
+    status.innerHTML = '<span style="color:var(--primary);">⏳ Detecting your location...</span>';
+
+    navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+            userLat = pos.coords.latitude;
+            userLng = pos.coords.longitude;
+            status.innerHTML = '<span style="color:var(--green);">✓ Location found!</span>';
+            const name = await reverseGeocode(userLat, userLng);
+            saveLocation(userLat, userLng, name);
+            setLocationText(name);
+            setTimeout(() => {
+                closeLocationSheet();
+                loadRestaurants();
+            }, 600);
+        },
+        (err) => {
+            btn.style.opacity = '1';
+            btn.style.pointerEvents = 'auto';
+            const msgs = {
+                1: 'Permission denied. Please allow location in your browser settings.',
+                2: 'Unable to detect location. Try entering it manually.',
+                3: 'Location request timed out. Try again.'
+            };
+            status.innerHTML = `<span style="color:var(--primary);">${msgs[err.code] || 'Location error.'}</span>`;
+        },
+        { timeout: 10000, enableHighAccuracy: true }
+    );
+}
+
+// ── Nominatim search autocomplete ─────────────────────────────────────────────
+let _locSearchTimer = null;
+
+function onLocationSearch(query) {
+    clearTimeout(_locSearchTimer);
+    const suggestions = document.getElementById('location-suggestions');
+    const spinner = document.getElementById('loc-search-spinner');
+    if (query.length < 3) { suggestions.style.display = 'none'; return; }
+    spinner.style.display = 'block';
+    _locSearchTimer = setTimeout(() => nominatimSearch(query), 350);
+}
+
+async function nominatimSearch(query) {
+    const spinner = document.getElementById('loc-search-spinner');
+    const suggestions = document.getElementById('location-suggestions');
+    try {
+        // Search with India bias but not hard-bounded so users anywhere can search Chittoor
+        const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query + ' Andhra Pradesh India')}&format=json&limit=6&addressdetails=1&accept-language=en`;
+        const res = await fetch(url, { headers: { 'Accept-Language': 'en' } });
+        const results = await res.json();
+        spinner.style.display = 'none';
+
+        if (!results.length) {
+            suggestions.innerHTML = '<div style="padding:14px;font-size:13px;color:var(--text-light);text-align:center;">No locations found. Try a different search.</div>';
+            suggestions.style.display = 'block';
+            return;
+        }
+
+        suggestions.innerHTML = results.map((r, i) => {
+            const a = r.address || {};
+            const shortName = a.suburb || a.neighbourhood || a.road || a.village || a.town || a.city_district || a.city || r.display_name.split(',')[0];
+            const longName = r.display_name.length > 60 ? r.display_name.substring(0, 60) + '...' : r.display_name;
+            return `<div onclick="selectLocation(${r.lat}, ${r.lon}, '${shortName.replace(/'/g,"\\'")}', '${longName.replace(/'/g,"\\'")}');"
+                style="padding:13px 16px;cursor:pointer;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;"
+                onmouseover="this.style.background='var(--primary-light)'" onmouseout="this.style.background='white'">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="var(--primary)" style="flex-shrink:0;"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/></svg>
+                <div style="min-width:0;">
+                    <div style="font-size:14px;font-weight:600;color:var(--dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${shortName}</div>
+                    <div style="font-size:11px;color:var(--text-light);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${longName}</div>
+                </div>
+            </div>`;
+        }).join('');
+        suggestions.style.display = 'block';
+    } catch {
+        spinner.style.display = 'none';
+        suggestions.innerHTML = '<div style="padding:14px;font-size:13px;color:var(--text-light);text-align:center;">Search failed. Try again.</div>';
+        suggestions.style.display = 'block';
+    }
+}
+
+function selectLocation(lat, lng, shortName, longName) {
+    userLat = parseFloat(lat);
+    userLng = parseFloat(lng);
+    saveLocation(userLat, userLng, shortName);
+    setLocationText(shortName);
+    document.getElementById('location-suggestions').style.display = 'none';
+    document.getElementById('location-search-input').value = shortName;
+
+    // Check if too far from Chittoor
+    const dist = haversineKm(userLat, userLng, 13.2172, 79.1003);
+    if (dist > 35) {
+        document.getElementById('gps-status').innerHTML = `<span style="color:var(--primary);">⚠️ You're about ${Math.round(dist)} km from Chittoor. We may not have restaurants in your area yet.</span>`;
+    } else {
+        document.getElementById('gps-status').innerHTML = `<span style="color:var(--green);">✓ Location set to ${shortName}</span>`;
+    }
+
+    setTimeout(() => {
+        closeLocationSheet();
+        loadRestaurants();
+    }, 700);
+}
+
+function openLocationSheet() {
+    document.getElementById('location-sheet-overlay').style.display = 'block';
+    document.getElementById('location-sheet').style.display = 'block';
+    document.getElementById('gps-status').textContent = '';
+    document.getElementById('location-suggestions').style.display = 'none';
+    const btn = document.getElementById('use-gps-btn');
+    btn.style.opacity = '1';
+    btn.style.pointerEvents = 'auto';
+    const saved = getSavedLocation();
+    if (saved) document.getElementById('location-search-input').value = saved.name;
+    setTimeout(() => document.getElementById('location-search-input').focus(), 200);
+}
+function closeLocationSheet() {
+    document.getElementById('location-sheet-overlay').style.display = 'none';
+    document.getElementById('location-sheet').style.display = 'none';
+}
+
+// ── Haversine (client-side km) ────────────────────────────────────────────────
+function haversineKm(lat1, lng1, lat2, lng2) {
+    const R = 6371, d = Math.PI / 180;
+    const dLat = (lat2 - lat1) * d, dLng = (lng2 - lng1) * d;
+    const a = Math.sin(dLat/2)**2 + Math.cos(lat1*d)*Math.cos(lat2*d)*Math.sin(dLng/2)**2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+// ── Notification permission ───────────────────────────────────────────────────
+async function requestNotificationPermission() {
+    document.getElementById('notif-permission-banner').style.display = 'none';
+    if (!('Notification' in window)) return;
+    const perm = await Notification.requestPermission();
+    if (perm === 'granted') {
+        showToast('Notifications enabled!');
+        // trigger FCM token registration if Firebase is ready
+        if (window._fbMessaging && window._vapidKey) {
+            await registerFCMToken(null, window._fbMessaging, window._vapidKey);
+        }
+    } else {
+        showToast('Notifications blocked. You can enable them in browser settings.');
+    }
+}
+
+function maybeShowNotifBanner() {
+    if (!API.isLoggedIn()) return;
+    if (!('Notification' in window)) return;
+    if (Notification.permission === 'default') {
+        const dismissed = sessionStorage.getItem('ce_notif_dismissed');
+        if (!dismissed) {
+            document.getElementById('notif-permission-banner').style.display = 'block';
+        }
+    }
+    document.getElementById('notif-permission-banner').querySelector('button[onclick*="dismissed"]') &&
+        document.getElementById('notif-permission-banner').querySelector('button[onclick*="dismissed"]')
+            .setAttribute('onclick', "sessionStorage.setItem('ce_notif_dismissed','1');document.getElementById('notif-permission-banner').style.display='none'");
+}
+
+// ── Restaurants ───────────────────────────────────────────────────────────────
+async function loadRestaurants() {
+    const saved = getSavedLocation();
+    if (saved) { userLat = saved.lat; userLng = saved.lng; }
+    try {
+        const data = await API.get(`/customer/restaurants?lat=${userLat}&lng=${userLng}`);
+        allRestaurants = data.restaurants || [];
+        renderRestaurants();
+    } catch (e) {
+        document.getElementById('restaurants-list').innerHTML = `
+            <div class="empty-state">
+                <h3>Unable to load restaurants</h3>
+                <p>Please check your connection and try again</p>
+                <button class="btn btn-primary btn-sm" style="margin-top: 12px; width: auto;" onclick="loadRestaurants()">Retry</button>
+            </div>`;
+    }
+}
+
+function renderRestaurants() {
+    let filtered = allRestaurants;
+    if (activeCuisine) {
+        filtered = filtered.filter(r => r.cuisine_types && r.cuisine_types.some(c => c.toLowerCase().includes(activeCuisine.toLowerCase())));
+    }
+    if (searchQuery) {
+        const q = searchQuery.toLowerCase();
+        filtered = filtered.filter(r => r.name.toLowerCase().includes(q) || (r.cuisine_types || []).some(c => c.toLowerCase().includes(q)));
+    }
+
+    const list = document.getElementById('restaurants-list');
+
+    if (filtered.length === 0) {
+        const distFromChittoor = haversineKm(userLat, userLng, 13.2172, 79.1003);
+        if (distFromChittoor > 35 && !searchQuery && !activeCuisine) {
+            list.innerHTML = `
+                <div class="empty-state" style="padding:40px 24px;">
+                    <div style="font-size:56px;margin-bottom:16px;">📍</div>
+                    <h3 style="font-size:18px;font-weight:800;margin-bottom:8px;">You're outside our delivery area</h3>
+                    <p style="font-size:14px;color:var(--text-light);margin-bottom:20px;">ChittoorEats currently serves Chittoor and nearby areas. Your selected location is about <strong>${Math.round(distFromChittoor)} km</strong> away.</p>
+                    <button class="btn btn-primary" style="width:auto;padding:12px 28px;" onclick="openLocationSheet()">📍 Change Location</button>
+                    <p style="margin-top:12px;font-size:12px;color:var(--text-light);">Already in Chittoor? Use <strong>GPS</strong> for accurate detection.</p>
+                </div>`;
+        } else {
+            list.innerHTML = `<div class="empty-state"><h3>No restaurants found</h3><p>${searchQuery ? 'Try a different search' : 'No restaurants available here yet'}</p></div>`;
+        }
+        return;
+    }
+
+    list.innerHTML = filtered.map(r => `
+        <a href="/restaurant/${r.slug}" class="restaurant-card ${r.is_open ? '' : 'restaurant-closed'}">
+            <div class="restaurant-banner" ${r.logo ? `style="background:url('${r.logo}') center/cover;"` : ''}>
+                ${!r.logo ? `<span class="initials">${r.name.substring(0, 2).toUpperCase()}</span>` : ''}
+                ${!r.is_open ? '<div style="position:absolute;bottom:8px;right:8px;"><span class="badge badge-error">CLOSED</span></div>' : ''}
+            </div>
+            <div class="restaurant-info">
+                <div class="restaurant-name">${r.name}</div>
+                <div class="restaurant-meta">
+                    ${r.rating > 0 ? `<span class="restaurant-rating">★ ${r.rating.toFixed(1)}</span>` : ''}
+                    <span>${r.avg_prep_time || 20} min</span>
+                    <span>${r.distance_km} km</span>
+                    ${r.is_veg ? '<span class="badge badge-veg">Pure Veg</span>' : ''}
+                </div>
+                <div style="font-size: 12px; color: var(--text-light); margin-top: 4px;">${(r.cuisine_types || []).join(', ')}</div>
+            </div>
+        </a>
+    `).join('');
+}
+
+document.querySelectorAll('.filter-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+        document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+        activeCuisine = chip.dataset.cuisine;
+        renderRestaurants();
+    });
+});
+
+document.getElementById('search-input').addEventListener('input', (e) => {
+    searchQuery = e.target.value;
+    renderRestaurants();
+});
+
+document.getElementById('user-btn').addEventListener('click', (e) => {
+    e.preventDefault();
+    if (API.isLoggedIn()) { location.href = '/profile'; }
+    else { location.href = '/login'; }
+});
+
+document.getElementById('nav-profile').addEventListener('click', (e) => {
+    e.preventDefault();
+    if (API.isLoggedIn()) { location.href = '/profile'; }
+    else { location.href = '/login'; }
+});
+
+function updateCartUI() {
+    const count = Cart.getCount();
+    const badge = document.getElementById('cart-badge');
+    const summary = document.getElementById('cart-summary');
+    if (count > 0) {
+        badge.style.display = 'flex';
+        badge.textContent = count;
+        summary.style.display = 'block';
+        document.getElementById('cart-count-text').textContent = count + (count === 1 ? ' item' : ' items');
+        document.getElementById('cart-total-text').textContent = formatPrice(Cart.getTotal());
+    } else {
+        badge.style.display = 'none';
+        summary.style.display = 'none';
+    }
+}
+
+let deferredPrompt;
+window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    document.getElementById('pwa-install').classList.add('show');
+});
+
+function installPWA() {
+    if (deferredPrompt) {
+        deferredPrompt.prompt();
+        deferredPrompt.userChoice.then(() => {
+            document.getElementById('pwa-install').classList.remove('show');
+            deferredPrompt = null;
+        });
+    }
+}
+
+// ── Notification "Not Now" dismiss ──
+document.getElementById('notif-permission-banner')
+    .querySelectorAll('button')[1]
+    .addEventListener('click', () => {
+        sessionStorage.setItem('ce_notif_dismissed', '1');
+        document.getElementById('notif-permission-banner').style.display = 'none';
+    });
+
+// ── Active order banner ───────────────────────────────────────────────────────
+const ACTIVE_STATUSES = ['placed','accepted','preparing','partner_assigned','partner_reached','picked_up','on_the_way'];
+const ACTIVE_STATUS_LABEL = {
+    placed:'Waiting for restaurant...', accepted:'Restaurant confirmed!',
+    preparing:'Being prepared 🍳', partner_assigned:'Partner heading to restaurant 🏍️',
+    partner_reached:'Partner at restaurant 📍', picked_up:'Order picked up!',
+    on_the_way:'On the way to you 🚀'
+};
+
+async function checkActiveOrder() {
+    if (!API.isLoggedIn()) return;
+    try {
+        const data = await API.get('/customer/orders?limit=5');
+        const orders = data.orders || [];
+        const active = orders.find(o => ACTIVE_STATUSES.includes(o.status));
+        if (!active) return;
+
+        const banner = document.getElementById('active-order-banner');
+        banner.dataset.href = '/track/' + active.id;
+        document.getElementById('active-order-status').textContent = ACTIVE_STATUS_LABEL[active.status] || 'Order is active';
+        banner.style.display = 'block';
+
+        // Try to get ETA
+        try {
+            const eta = await API.get('/orders/' + active.id + '/eta');
+            if (eta.total_mins > 0) {
+                const etaEl = document.getElementById('active-order-eta');
+                if (etaEl) etaEl.textContent = `Arriving in ~${eta.total_mins} min${eta.expected_at ? ' · by ' + eta.expected_at : ''}`;
+            }
+        } catch {}
+    } catch {}
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+(function init() {
+    const saved = getSavedLocation();
+    if (saved) {
+        setLocationText(saved.name);
+        userLat = saved.lat;
+        userLng = saved.lng;
+        loadRestaurants();
+        setTimeout(maybeShowNotifBanner, 2000);
+    } else {
+        setLocationText('Set your location');
+        loadRestaurants();
+        setTimeout(openLocationSheet, 800);
+    }
+    updateCartUI();
+    NotificationManager.init();
+    checkActiveOrder();
+})();
+</script>
+{% endblock %}

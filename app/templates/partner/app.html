@@ -1,0 +1,676 @@
+{% extends "shared/base.html" %}
+{% block title %}Delivery Partner — ChittoorEats{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+/* ─── Layout ─────────────────────────────────────────────────────────────── */
+body { background: #f4f4f8; }
+.p-header { background: linear-gradient(135deg, #E23744 0%, #FC8019 100%); padding: 14px 16px 16px; color: #fff; }
+.p-logo { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
+.p-logo span { color: rgba(255,255,255,0.75); }
+
+/* ─── Online toggle ──────────────────────────────────────────────────────── */
+.online-pill { display:inline-flex; align-items:center; gap:8px; background:rgba(255,255,255,0.2); border:1.5px solid rgba(255,255,255,0.5); border-radius:100px; padding:5px 14px 5px 10px; cursor:pointer; transition:all .2s; }
+.online-pill.is-online { background:rgba(255,255,255,0.3); border-color:#fff; }
+.online-dot { width:10px; height:10px; border-radius:50%; background:#ccc; flex-shrink:0; }
+.online-dot.on { background:#4cef7a; box-shadow:0 0 0 3px rgba(76,239,122,.35); }
+.online-label { font-size:13px; font-weight:700; }
+
+/* ─── Tab bar ────────────────────────────────────────────────────────────── */
+.p-tabs { display:flex; background:#fff; border-bottom:1px solid #eee; }
+.p-tab { flex:1; padding:11px 0; font-size:12px; font-weight:600; color:#999; text-align:center; border:none; background:transparent; cursor:pointer; border-bottom:2px solid transparent; }
+.p-tab.active { color:#E23744; border-bottom-color:#E23744; }
+
+/* ─── Navigation map ─────────────────────────────────────────────────────── */
+#nav-map { width:100%; height:58vh; position:relative; z-index:1; }
+.map-pill { position:absolute; top:12px; left:50%; transform:translateX(-50%); z-index:999; background:#1a1a2e; color:#fff; border-radius:100px; padding:8px 18px; font-size:13px; font-weight:700; display:flex; align-items:center; gap:8px; box-shadow:0 4px 20px rgba(0,0,0,0.35); white-space:nowrap; }
+.map-pill .dist { font-size:15px; color:#FC8019; }
+.map-pill .sep { color:#555; }
+.map-pill .eta-val { color:#4cef7a; }
+.map-phase-chip { position:absolute; bottom:12px; left:12px; z-index:999; background:#E23744; color:#fff; border-radius:8px; padding:5px 12px; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.5px; }
+
+/* ─── Order action card ──────────────────────────────────────────────────── */
+.order-action-card { background:#fff; margin:0; padding:16px; border-top:3px solid #E23744; }
+.oac-row { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px; }
+.oac-tag { font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.5px; padding:3px 9px; border-radius:6px; }
+.oac-tag.pickup { background:#FFF3E0; color:#FC8019; }
+.oac-tag.dropoff { background:#E8F5E9; color:#2E7D32; }
+.oac-tag.cod { background:#FCE4EC; color:#C62828; }
+.dest-name { font-size:16px; font-weight:800; color:#1a1a2e; margin-bottom:2px; }
+.dest-addr { font-size:12px; color:#888; margin-bottom:12px; }
+.action-btns { display:flex; gap:8px; }
+.btn-act { flex:1; padding:13px 0; border:none; border-radius:12px; font-size:14px; font-weight:800; cursor:pointer; transition:all .15s; }
+.btn-act:active { transform:scale(.97); }
+.btn-act.primary { background:#E23744; color:#fff; }
+.btn-act.secondary { background:#f4f4f8; color:#333; }
+.btn-act.green { background:#2E7D32; color:#fff; }
+.btn-gmaps { display:flex; align-items:center; justify-content:center; gap:6px; background:#34A853; color:#fff; border-radius:10px; padding:10px; font-size:12px; font-weight:700; text-decoration:none; margin-bottom:10px; }
+.cod-badge { background:#FCE4EC; color:#C62828; border-radius:8px; padding:8px 12px; font-size:12px; font-weight:700; margin-bottom:10px; display:flex; align-items:center; gap:6px; }
+
+/* ─── Waiting / empty state ──────────────────────────────────────────────── */
+.waiting-state { padding:48px 24px; text-align:center; }
+.waiting-icon { font-size:56px; margin-bottom:16px; }
+.waiting-title { font-size:20px; font-weight:800; color:#1a1a2e; margin-bottom:6px; }
+.waiting-sub { font-size:14px; color:#888; }
+
+/* ─── Stats ──────────────────────────────────────────────────────────────── */
+.stats-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; padding:16px; }
+.stat-box { background:#fff; border-radius:14px; padding:16px; }
+.stat-val { font-size:22px; font-weight:800; color:#E23744; }
+.stat-lbl { font-size:11px; color:#888; font-weight:600; margin-top:2px; }
+
+/* ─── New order overlay ──────────────────────────────────────────────────── */
+#new-order-overlay { display:none; position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,0.7); backdrop-filter:blur(4px); align-items:center; justify-content:center; }
+#new-order-overlay.show { display:flex; }
+.new-order-modal { background:#fff; border-radius:24px; width:92%; max-width:380px; overflow:hidden; animation:slideUp .3s cubic-bezier(.34,1.56,.64,1); }
+@keyframes slideUp { from { opacity:0; transform:translateY(40px); } }
+.nom-header { background:linear-gradient(135deg,#E23744,#FC8019); padding:20px; color:#fff; text-align:center; }
+.nom-pulse { width:64px; height:64px; border-radius:50%; background:rgba(255,255,255,0.25); display:flex; align-items:center; justify-content:center; font-size:28px; margin:0 auto 10px; animation:pulse 1s infinite; }
+@keyframes pulse { 0%,100%{box-shadow:0 0 0 0 rgba(255,255,255,.4)} 50%{box-shadow:0 0 0 14px rgba(255,255,255,0)} }
+.nom-title { font-size:20px; font-weight:800; }
+.nom-sub { font-size:13px; opacity:.85; margin-top:2px; }
+.nom-body { padding:20px; }
+.nom-row { display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid #f0f0f0; font-size:13px; }
+.nom-row:last-child { border:none; }
+.nom-row .key { color:#888; }
+.nom-row .val { font-weight:700; color:#1a1a2e; }
+.nom-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:0 20px 20px; }
+
+/* ─── History / profile cards ────────────────────────────────────────────── */
+.hist-card { background:#fff; border-radius:12px; margin:0 16px 10px; padding:14px; display:flex; justify-content:space-between; align-items:center; }
+.prof-card { background:#fff; border-radius:14px; margin:12px 16px; padding:18px; }
+.prof-card h3 { font-weight:800; font-size:16px; margin-bottom:14px; }
+
+/* ─── Notification bell ──────────────────────────────────────────────────── */
+.notif-btn { position:relative; font-size:20px; background:rgba(255,255,255,0.2); border:none; color:#fff; width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+#notif-badge { display:none; position:absolute; top:-4px; right:-4px; background:#1a1a2e; color:#fff; width:16px; height:16px; border-radius:50%; font-size:9px; align-items:center; justify-content:center; font-weight:800; }
+</style>
+{% endblock %}
+{% block body %}
+
+<!-- ── New order alert overlay ───────────────────────────────────────────── -->
+<div id="new-order-overlay">
+    <div class="new-order-modal">
+        <div class="nom-header">
+            <div class="nom-pulse">🛵</div>
+            <div class="nom-title">New Delivery!</div>
+            <div class="nom-sub" id="nom-restaurant-name"></div>
+        </div>
+        <div class="nom-body" id="nom-body"></div>
+        <div class="nom-actions">
+            <button class="btn-act secondary" onclick="dismissNewOrderOverlay()">Dismiss</button>
+            <button class="btn-act primary" onclick="goToActiveDelivery()">View Order</button>
+        </div>
+    </div>
+</div>
+
+<!-- ── Main shell ────────────────────────────────────────────────────────── -->
+<div class="p-header">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div class="p-logo">Chittoor<span>Eats</span> <span style="font-size:11px;opacity:.7;font-weight:600;">Partner</span></div>
+        <div style="display:flex;align-items:center;gap:10px;">
+            <button class="notif-btn" onclick="openNotifications()">🔔<span id="notif-badge"></span></button>
+            <button onclick="logout()" style="color:rgba(255,255,255,0.75);font-size:12px;background:none;border:none;cursor:pointer;">Logout</button>
+        </div>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;">
+        <div>
+            <div id="partner-name" style="font-size:17px;font-weight:800;"></div>
+            <div id="partner-earnings-today" style="font-size:12px;opacity:.8;margin-top:2px;"></div>
+        </div>
+        <div class="online-pill" id="online-pill" onclick="handleOnlineToggle()">
+            <div class="online-dot" id="online-dot"></div>
+            <div class="online-label" id="online-label">Go Online</div>
+        </div>
+    </div>
+</div>
+
+<div class="p-tabs">
+    <button class="p-tab active" onclick="showTab('active',this)">Active</button>
+    <button class="p-tab" onclick="showTab('earnings',this)">Earnings</button>
+    <button class="p-tab" onclick="showTab('history',this)">History</button>
+    <button class="p-tab" onclick="showTab('profile',this)">Profile</button>
+</div>
+
+<div id="tab-active"></div>
+<div id="tab-earnings" style="display:none;"></div>
+<div id="tab-history" style="display:none;"></div>
+<div id="tab-profile" style="display:none;"></div>
+
+{% endblock %}
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ── State ─────────────────────────────────────────────────────────────────
+let profile = null;
+let navMap = null, navRoute = null, myMarker = null, destMarker = null;
+let lastLat = null, lastLng = null, lastSendTime = 0;
+let watchId = null, pollTimer = null;
+let activeOrder = null;
+let sseConn = null, sseRetryTimer = null;
+let pendingNewOrder = null;
+const OSRM = 'https://router.project-osrm.org/route/v1/driving';
+
+// ── Init ──────────────────────────────────────────────────────────────────
+async function init() {
+    if (!API.isLoggedIn() || API.getRole() !== 'partner') {
+        location.href = '/delivery/login'; return;
+    }
+    try {
+        profile = await API.get('/partner/profile');
+        document.getElementById('partner-name').textContent = profile.name;
+        updateOnlinePill(profile.is_online);
+        if (profile.is_online) startGPS();
+        loadActiveOrders();
+        startSSE();
+        NotificationManager.init();
+        loadTodayEarnings();
+    } catch (e) {
+        showToast('Failed to load profile');
+    }
+    pollTimer = setInterval(loadActiveOrders, 12000);
+}
+
+// ── Online toggle ─────────────────────────────────────────────────────────
+function updateOnlinePill(online) {
+    document.getElementById('online-dot').className = 'online-dot' + (online ? ' on' : '');
+    document.getElementById('online-label').textContent = online ? 'Online' : 'Go Online';
+    document.getElementById('online-pill').className = 'online-pill' + (online ? ' is-online' : '');
+}
+
+async function handleOnlineToggle() {
+    const going = !profile.is_online;
+    try {
+        await API.post('/partner/toggle-online', { is_online: going });
+        profile.is_online = going;
+        updateOnlinePill(going);
+        if (going) { startGPS(); showToast('You are online — GPS active'); }
+        else { stopGPS(); showToast('You are offline'); }
+    } catch (e) { showToast(e.detail || 'Failed'); }
+}
+
+// ── GPS ───────────────────────────────────────────────────────────────────
+function startGPS() {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+        p => sendLocation(p.coords.latitude, p.coords.longitude),
+        () => {}, { enableHighAccuracy: true }
+    );
+    watchId = navigator.geolocation.watchPosition(
+        p => { if (profile.is_online) sendLocation(p.coords.latitude, p.coords.longitude); },
+        () => {
+            clearInterval(window._gpsFallback);
+            window._gpsFallback = setInterval(() => {
+                if (!profile.is_online) return;
+                navigator.geolocation.getCurrentPosition(
+                    p => sendLocation(p.coords.latitude, p.coords.longitude),
+                    () => {}, { enableHighAccuracy: true }
+                );
+            }, 5000);
+        },
+        { enableHighAccuracy: true, maximumAge: 2000, timeout: 6000 }
+    );
+}
+
+function stopGPS() {
+    if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+    clearInterval(window._gpsFallback);
+}
+
+function haversineM(lat1, lng1, lat2, lng2) {
+    const R = 6371000, d = Math.PI/180;
+    const dLat = (lat2-lat1)*d, dLng = (lng2-lng1)*d;
+    const a = Math.sin(dLat/2)**2 + Math.cos(lat1*d)*Math.cos(lat2*d)*Math.sin(dLng/2)**2;
+    return R*2*Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+async function sendLocation(lat, lng) {
+    const now = Date.now();
+    if (now - lastSendTime < 3000) return;
+    if (lastLat !== null && haversineM(lastLat, lastLng, lat, lng) < 5) return;
+    lastSendTime = now; lastLat = lat; lastLng = lng;
+    try {
+        await API.post('/partner/location', { lat, lng });
+        updateNavMap(lat, lng);
+        refreshETAPill(lat, lng);
+    } catch {}
+}
+
+// ── SSE — instant new-order push ──────────────────────────────────────────
+function startSSE() {
+    if (!profile || !profile.id) return;
+    const token = API.getToken();
+    if (!token) return;
+
+    if (sseConn) { sseConn.close(); sseConn = null; }
+    clearTimeout(sseRetryTimer);
+
+    const url = `/api/realtime/stream/partner/${profile.id}?token=${token}`;
+    sseConn = new EventSource(url);
+
+    sseConn.onmessage = e => {
+        try {
+            const data = JSON.parse(e.data);
+            if (data.type === 'new_delivery') {
+                pendingNewOrder = data;
+                showNewOrderOverlay(data);
+                loadActiveOrders();
+            } else if (data.type === 'order_update') {
+                loadActiveOrders();
+            }
+        } catch {}
+    };
+    sseConn.onerror = () => {
+        sseConn.close(); sseConn = null;
+        sseRetryTimer = setTimeout(startSSE, 8000);
+    };
+}
+
+// ── New order alert overlay ───────────────────────────────────────────────
+function showNewOrderOverlay(data) {
+    // Vibrate + audio
+    try { navigator.vibrate([400, 200, 400, 200, 400]); } catch {}
+    try {
+        const ctx = new AudioContext();
+        [440, 554, 659].forEach((f, i) => {
+            const o = ctx.createOscillator(); const g = ctx.createGain();
+            o.connect(g); g.connect(ctx.destination);
+            o.frequency.value = f; g.gain.setValueAtTime(.35, ctx.currentTime + i*.18);
+            g.gain.exponentialRampToValueAtTime(.001, ctx.currentTime + i*.18 + .35);
+            o.start(ctx.currentTime + i*.18); o.stop(ctx.currentTime + i*.18 + .35);
+        });
+    } catch {}
+
+    document.getElementById('nom-restaurant-name').textContent = data.restaurant_name || 'Restaurant';
+    document.getElementById('nom-body').innerHTML = `
+        <div class="nom-row"><span class="key">Order</span><span class="val">${data.order_number || '—'}</span></div>
+        <div class="nom-row"><span class="key">Restaurant</span><span class="val">${data.restaurant_name || '—'}</span></div>
+        <div class="nom-row"><span class="key">Your Earning</span><span class="val" style="color:#2E7D32;">₹${(data.delivery_charge||0).toFixed(2)}</span></div>
+        <div class="nom-row"><span class="key">Payment</span><span class="val">${(data.payment_method||'').toUpperCase() === 'COD' ? '💵 Cash on Delivery' : '✅ Pre-paid'}</span></div>
+    `;
+    document.getElementById('new-order-overlay').classList.add('show');
+}
+
+function dismissNewOrderOverlay() {
+    document.getElementById('new-order-overlay').classList.remove('show');
+    pendingNewOrder = null;
+}
+
+function goToActiveDelivery() {
+    dismissNewOrderOverlay();
+    showTab('active', document.querySelector('.p-tab'));
+}
+
+// ── Tab management ────────────────────────────────────────────────────────
+function showTab(tab, btn) {
+    ['active','earnings','history','profile'].forEach(t => {
+        document.getElementById('tab-'+t).style.display = 'none';
+    });
+    document.querySelectorAll('.p-tab').forEach(b => b.classList.remove('active'));
+    document.getElementById('tab-'+tab).style.display = 'block';
+    if (btn) btn.classList.add('active');
+    if (tab === 'active') loadActiveOrders();
+    if (tab === 'earnings') loadEarnings();
+    if (tab === 'history') loadHistory();
+    if (tab === 'profile') renderProfile();
+}
+
+// ── Active orders (core navigation view) ─────────────────────────────────
+async function loadActiveOrders() {
+    try {
+        const data = await API.get('/partner/active-orders');
+        const orders = data.orders || [];
+        const el = document.getElementById('tab-active');
+
+        if (orders.length === 0) {
+            destroyNavMap();
+            activeOrder = null;
+            el.innerHTML = `
+                <div class="waiting-state">
+                    <div class="waiting-icon">🏍️</div>
+                    <div class="waiting-title">${profile.is_online ? 'Waiting for orders...' : 'You are offline'}</div>
+                    <div class="waiting-sub">${profile.is_online ? 'Stay close to restaurants to get assigned' : 'Toggle online to start receiving deliveries'}</div>
+                </div>`;
+            return;
+        }
+
+        const order = orders[0];
+        activeOrder = order;
+        renderDeliveryView(el, order);
+    } catch {}
+}
+
+function renderDeliveryView(el, order) {
+    const status = order.status;
+    const isPickup = ['partner_assigned','partner_reached'].includes(status);
+    const isDropoff = ['picked_up','on_the_way'].includes(status);
+
+    const destLat = isPickup ? order.restaurant?.lat : order.delivery_address?.lat;
+    const destLng = isPickup ? order.restaurant?.lng : order.delivery_address?.lng;
+    const destName = isPickup ? (order.restaurant?.name || 'Restaurant') : 'Customer Location';
+    const destAddr = isPickup ? (order.restaurant?.address || '') : (order.delivery_address?.address_line || '');
+    const phase = isPickup ? 'PICKUP' : 'DROPOFF';
+    const phaseClass = isPickup ? 'pickup' : 'dropoff';
+
+    const statusLabels = {
+        partner_assigned: 'Head to Restaurant',
+        partner_reached: 'At Restaurant — Collect Order',
+        picked_up: 'Order Picked Up — Deliver Now',
+        on_the_way: 'On the Way to Customer'
+    };
+
+    const gmapsUrl = destLat ? `https://www.google.com/maps/dir/?api=1&destination=${destLat},${destLng}` : '#';
+    const isCOD = (order.payment_method || '').toUpperCase() === 'COD';
+
+    let actionButtons = '';
+    if (status === 'partner_assigned') {
+        actionButtons = `<button class="btn-act primary" onclick="updateStatus('${order.id}','partner_reached')">📍 Reached Restaurant</button>`;
+    } else if (status === 'partner_reached') {
+        actionButtons = `<button class="btn-act primary" onclick="updateStatus('${order.id}','picked_up')">📦 Picked Up Order</button>`;
+    } else if (status === 'picked_up') {
+        actionButtons = `<button class="btn-act primary" onclick="updateStatus('${order.id}','on_the_way')">🚀 On the Way</button>`;
+    } else if (status === 'on_the_way') {
+        actionButtons = isCOD
+            ? `<button class="btn-act green" onclick="confirmCODDelivery('${order.id}', ${order.grand_total})">✅ Delivered (Collect ₹${(order.grand_total||0).toFixed(0)})</button>`
+            : `<button class="btn-act green" onclick="updateStatus('${order.id}','delivered')">✅ Delivered</button>`;
+    }
+
+    el.innerHTML = `
+        <div style="position:relative;">
+            <div id="nav-map"></div>
+            <div class="map-pill" id="eta-pill">📍 Getting route...</div>
+            <div class="map-phase-chip">${phase}</div>
+        </div>
+        <div class="order-action-card">
+            <div class="oac-row">
+                <div>
+                    <span class="oac-tag ${phaseClass}">${phase}</span>
+                    <div style="height:6px;"></div>
+                    <div class="dest-name">${destName}</div>
+                    <div class="dest-addr">${destAddr}</div>
+                    ${isCOD ? `<div class="cod-badge">💵 COD — Collect ₹${(order.grand_total||0).toFixed(0)} from customer</div>` : ''}
+                </div>
+                <div style="text-align:right;">
+                    <div style="font-size:12px;color:#888;">Order</div>
+                    <div style="font-weight:800;font-size:15px;">${order.order_number}</div>
+                    <div style="font-size:13px;font-weight:700;color:#2E7D32;margin-top:2px;">₹${(order.delivery_charge||0).toFixed(0)} <span style="font-size:10px;color:#888;font-weight:400;">earn</span></div>
+                </div>
+            </div>
+            <div style="font-size:12px;color:#666;margin-bottom:12px;">
+                ${order.items.map(i => `${i.name} × ${i.quantity}`).join(' · ')}
+            </div>
+            <a href="${gmapsUrl}" target="_blank" class="btn-gmaps">
+                🗺️ Open Google Maps Navigation
+            </a>
+            <div class="action-btns">
+                <button class="btn-act secondary" onclick="callCustomer('${order.id}')">📞 Call</button>
+                ${actionButtons}
+            </div>
+        </div>`;
+
+    // Init map after DOM is ready
+    setTimeout(() => {
+        initNavMap();
+        if (destLat && destLng) {
+            setDestination(destLat, destLng, destName);
+            if (lastLat) {
+                drawOSRMRoute(lastLat, lastLng, destLat, destLng);
+                refreshETAPill(lastLat, lastLng);
+            }
+        }
+    }, 80);
+}
+
+// ── Navigation map ────────────────────────────────────────────────────────
+function initNavMap() {
+    if (navMap) { navMap.invalidateSize(); return; }
+    const center = lastLat ? [lastLat, lastLng] : [13.2172, 79.1003];
+    navMap = L.map('nav-map', { zoomControl: false, attributionControl: false }).setView(center, 15);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        attribution: ''
+    }).addTo(navMap);
+    L.control.zoom({ position: 'bottomright' }).addTo(navMap);
+
+    if (lastLat) {
+        myMarker = L.marker([lastLat, lastLng], { icon: riderIcon() }).addTo(navMap);
+    }
+}
+
+function destroyNavMap() {
+    if (navMap) { navMap.remove(); navMap = null; navRoute = null; myMarker = null; destMarker = null; }
+}
+
+function riderIcon() {
+    return L.divIcon({ className: '', html: '<div style="background:#1a1a2e;color:white;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;box-shadow:0 3px 12px rgba(0,0,0,0.4);">🏍️</div>', iconSize:[36,36], iconAnchor:[18,18] });
+}
+
+function destIcon(isPickup) {
+    const bg = isPickup ? '#E23744' : '#2E7D32';
+    const em = isPickup ? '🍽️' : '🏠';
+    return L.divIcon({ className: '', html: `<div style="background:${bg};color:white;width:36px;height:36px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;font-size:16px;box-shadow:0 3px 12px rgba(0,0,0,0.3);"><span style="transform:rotate(45deg)">${em}</span></div>`, iconSize:[36,36], iconAnchor:[18,36] });
+}
+
+function setDestination(lat, lng, name) {
+    if (!navMap) return;
+    if (destMarker) navMap.removeLayer(destMarker);
+    const isPickup = activeOrder && ['partner_assigned','partner_reached'].includes(activeOrder.status);
+    destMarker = L.marker([lat, lng], { icon: destIcon(isPickup) }).addTo(navMap).bindPopup(name);
+}
+
+function updateNavMap(lat, lng) {
+    if (!navMap) return;
+    if (myMarker) {
+        myMarker.setLatLng([lat, lng]);
+    } else {
+        myMarker = L.marker([lat, lng], { icon: riderIcon() }).addTo(navMap);
+    }
+
+    // Redraw route if active order
+    if (activeOrder) {
+        const isPickup = ['partner_assigned','partner_reached'].includes(activeOrder.status);
+        const destLat = isPickup ? activeOrder.restaurant?.lat : activeOrder.delivery_address?.lat;
+        const destLng = isPickup ? activeOrder.restaurant?.lng : activeOrder.delivery_address?.lng;
+        if (destLat && destLng) drawOSRMRoute(lat, lng, destLat, destLng);
+    }
+}
+
+async function drawOSRMRoute(fromLat, fromLng, toLat, toLng) {
+    if (!navMap) return;
+    try {
+        const r = await fetch(`${OSRM}/${fromLng},${fromLat};${toLng},${toLat}?overview=full&geometries=geojson`);
+        const d = await r.json();
+        if (d.routes && d.routes[0]) {
+            if (navRoute) navMap.removeLayer(navRoute);
+            navRoute = L.geoJSON(d.routes[0].geometry, {
+                style: { color: '#E23744', weight: 5, opacity: .9 }
+            }).addTo(navMap);
+            // Fit bounds nicely
+            const bounds = navRoute.getBounds().pad(0.15);
+            navMap.fitBounds(bounds);
+        }
+    } catch {}
+}
+
+// ── ETA pill update ───────────────────────────────────────────────────────
+let _etaDebounce = null;
+async function refreshETAPill(lat, lng) {
+    clearTimeout(_etaDebounce);
+    _etaDebounce = setTimeout(async () => {
+        if (!activeOrder) return;
+        const pill = document.getElementById('eta-pill');
+        if (!pill) return;
+        try {
+            const eta = await API.get(`/partner/orders/${activeOrder.id}/eta`);
+            if (eta.eta_mins && eta.distance_km) {
+                const phase = ['partner_assigned','partner_reached'].includes(activeOrder.status) ? 'to Restaurant' : 'to Customer';
+                pill.innerHTML = `<span class="dist">${eta.distance_km} km</span><span class="sep">·</span><span class="eta-val">${eta.eta_mins} min</span><span style="font-size:11px;opacity:.7;"> ${phase}</span>`;
+            }
+        } catch {}
+    }, 1500);
+}
+
+// ── Status update ─────────────────────────────────────────────────────────
+async function updateStatus(orderId, status) {
+    try {
+        await API.put('/orders/' + orderId + '/status', { status });
+        showToast(statusToast(status));
+        await loadActiveOrders();
+    } catch (e) { showToast(e.detail || 'Failed'); }
+}
+
+function statusToast(status) {
+    const m = { partner_reached:'Marked arrived at restaurant', picked_up:'Order picked up! Head to customer', on_the_way:'Great — delivering now!', delivered:'Delivered! Payment credited 🎉' };
+    return m[status] || 'Status updated';
+}
+
+async function confirmCODDelivery(orderId, total) {
+    const confirmed = confirm(`Confirm you collected ₹${(total||0).toFixed(0)} cash from the customer?`);
+    if (!confirmed) return;
+    await updateStatus(orderId, 'delivered');
+}
+
+async function callCustomer(orderId) {
+    try {
+        const d = await API.get(`/orders/${orderId}/contact`);
+        if (d.phone) {
+            window.location.href = `tel:${d.phone}`;
+        } else {
+            showToast('Phone number not available');
+        }
+    } catch {
+        showToast('Cannot retrieve contact');
+    }
+}
+
+// ── Earnings ──────────────────────────────────────────────────────────────
+async function loadEarnings() {
+    const el = document.getElementById('tab-earnings');
+    el.innerHTML = '<div class="waiting-state"><div class="waiting-icon">⏳</div></div>';
+    try {
+        const d = await API.get('/partner/earnings');
+        el.innerHTML = `
+            <div class="stats-row">
+                <div class="stat-box"><div class="stat-val">₹${(d.today.earnings||0).toFixed(0)}</div><div class="stat-lbl">Today's Earnings</div></div>
+                <div class="stat-box"><div class="stat-val">${d.today.deliveries}</div><div class="stat-lbl">Today's Deliveries</div></div>
+                <div class="stat-box"><div class="stat-val">₹${(d.week.earnings||0).toFixed(0)}</div><div class="stat-lbl">This Week</div></div>
+                <div class="stat-box"><div class="stat-val">${d.week.deliveries}</div><div class="stat-lbl">Week Deliveries</div></div>
+            </div>
+            <div class="prof-card">
+                <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f0f0f0;"><span style="color:#888;">Monthly Earnings</span><span style="font-weight:800;">₹${(d.month.earnings||0).toFixed(0)}</span></div>
+                <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f0f0f0;"><span style="color:#888;">All-time Deliveries</span><span style="font-weight:800;">${d.total_deliveries}</span></div>
+                <div style="display:flex;justify-content:space-between;padding:8px 0;"><span style="color:#888;">Rating</span><span style="font-weight:800;">★ ${(d.rating||0).toFixed(1)}</span></div>
+            </div>`;
+    } catch { el.innerHTML = '<div class="waiting-state"><div class="waiting-title">Failed to load</div></div>'; }
+}
+
+async function loadTodayEarnings() {
+    try {
+        const d = await API.get('/partner/earnings');
+        document.getElementById('partner-earnings-today').textContent =
+            `₹${(d.today.earnings||0).toFixed(0)} today · ${d.today.deliveries} deliveries`;
+    } catch {}
+}
+
+// ── History ───────────────────────────────────────────────────────────────
+async function loadHistory() {
+    const el = document.getElementById('tab-history');
+    el.innerHTML = '<div class="waiting-state"><div class="waiting-icon">⏳</div></div>';
+    try {
+        const d = await API.get('/partner/history');
+        const items = d.deliveries || [];
+        if (!items.length) { el.innerHTML = '<div class="waiting-state"><div class="waiting-icon">📭</div><div class="waiting-title">No deliveries yet</div></div>'; return; }
+        el.innerHTML = '<div style="padding:12px 0;">' + items.map(i => `
+            <div class="hist-card">
+                <div>
+                    <div style="font-weight:800;font-size:14px;">${i.order_number}</div>
+                    <div style="font-size:12px;color:#888;">${i.restaurant_name}</div>
+                    <div style="font-size:11px;color:#bbb;">${formatDate(i.delivered_at)}</div>
+                </div>
+                <span style="font-weight:800;color:#2E7D32;font-size:16px;">₹${(i.delivery_charge||0).toFixed(0)}</span>
+            </div>`).join('') + '</div>';
+    } catch { el.innerHTML = '<div class="waiting-state"><div class="waiting-title">Failed to load</div></div>'; }
+}
+
+// ── Profile ───────────────────────────────────────────────────────────────
+function renderProfile() {
+    if (!profile) return;
+    const p = profile;
+    document.getElementById('tab-profile').innerHTML = `
+        <div style="padding:12px 0;">
+            <div class="prof-card" style="text-align:center;margin-top:16px;">
+                <div style="width:80px;height:80px;border-radius:50%;background:#FCE4EC;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;font-size:32px;font-weight:800;color:#E23744;overflow:hidden;">
+                    ${p.photo ? `<img src="${p.photo}" style="width:100%;height:100%;object-fit:cover;">` : p.name[0]}
+                </div>
+                <div style="font-size:18px;font-weight:800;">${p.name}</div>
+                <div style="font-size:13px;color:#888;">${p.phone}</div>
+                <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:16px;">
+                    <div><div style="font-size:20px;font-weight:800;">${p.total_deliveries}</div><div style="font-size:11px;color:#888;">Deliveries</div></div>
+                    <div><div style="font-size:20px;font-weight:800;">★${(p.rating||0).toFixed(1)}</div><div style="font-size:11px;color:#888;">Rating</div></div>
+                    <div><div style="font-size:20px;">${p.is_approved ? '✅' : '⏳'}</div><div style="font-size:11px;color:#888;">${p.is_approved ? 'Approved' : 'Pending'}</div></div>
+                </div>
+            </div>
+            <div class="prof-card">
+                <h3>Vehicle Details</h3>
+                <div class="input-group"><label>Vehicle Type</label>
+                    <select id="v-type">
+                        <option ${p.vehicle_type==='Bike'?'selected':''}>Bike</option>
+                        <option ${p.vehicle_type==='Scooter'?'selected':''}>Scooter</option>
+                        <option ${p.vehicle_type==='Bicycle'?'selected':''}>Bicycle</option>
+                    </select>
+                </div>
+                <div class="input-group"><label>Vehicle Number</label>
+                    <input type="text" id="v-number" value="${p.vehicle_number||''}" placeholder="AP09 AB 1234">
+                </div>
+                <button class="btn btn-primary" onclick="updateVehicle()">Update</button>
+            </div>
+            <div class="prof-card">
+                <h3>Profile Photo</h3>
+                <input type="file" id="profile-photo" accept="image/*" onchange="uploadPhoto()">
+            </div>
+        </div>`;
+}
+
+async function updateVehicle() {
+    try {
+        await API.put('/partner/profile', {
+            vehicle_type: document.getElementById('v-type').value,
+            vehicle_number: document.getElementById('v-number').value.trim()
+        });
+        profile = await API.get('/partner/profile');
+        showToast('Vehicle updated');
+    } catch { showToast('Failed'); }
+}
+
+async function uploadPhoto() {
+    const file = document.getElementById('profile-photo').files[0];
+    if (!file) return;
+    const fd = new FormData(); fd.append('file', file);
+    try {
+        const r = await API.upload('/uploads/image', fd);
+        await API.put('/partner/profile', { photo: r.url });
+        profile = await API.get('/partner/profile');
+        renderProfile();
+        showToast('Photo updated');
+    } catch { showToast('Upload failed'); }
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────
+function formatDate(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    return d.toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' });
+}
+
+function logout() {
+    stopGPS();
+    clearInterval(pollTimer);
+    if (sseConn) sseConn.close();
+    API.clearAuth();
+    NotificationManager.destroy();
+    location.href = '/delivery/login';
+}
+
+// ── Boot ──────────────────────────────────────────────────────────────────
+init();
+</script>
+{% endblock %}

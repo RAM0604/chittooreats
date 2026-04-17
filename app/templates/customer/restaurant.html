@@ -1,0 +1,147 @@
+{% extends "shared/base.html" %}
+{% block title %}Restaurant - ChittoorEats{% endblock %}
+{% block body %}
+<div class="container" style="padding-bottom: 90px;">
+    <header class="header">
+        <a href="/" style="display: flex; align-items: center; gap: 8px;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+            <span style="font-weight: 600;">Back</span>
+        </a>
+        <a href="/cart" style="position: relative;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 002 1.61h9.72a2 2 0 002-1.61L23 6H6"/></svg>
+            <span id="cart-badge" style="position: absolute; top: -6px; right: -6px; background: var(--primary); color: white; font-size: 10px; font-weight: 700; width: 18px; height: 18px; border-radius: 50%; display: none; align-items: center; justify-content: center;"></span>
+        </a>
+    </header>
+
+    <div id="restaurant-header" style="margin-top: 16px;">
+        <div class="loading"><div class="spinner"></div></div>
+    </div>
+
+    <div id="menu-section" style="margin-top: 16px;"></div>
+</div>
+
+<div id="cart-summary" class="cart-summary" style="display: none;">
+    <div class="cart-bar" onclick="location.href='/cart'">
+        <span class="cart-count"><span id="cart-count-text">0 items</span></span>
+        <span style="display: flex; align-items: center; gap: 8px;">
+            <span class="cart-total" id="cart-total-text">₹0</span>
+            <span style="font-size: 12px;">VIEW CART →</span>
+        </span>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const slug = '{{ slug }}';
+let restaurantData = null;
+
+async function loadRestaurant() {
+    try {
+        const restaurants = await API.get('/customer/restaurants');
+        const r = (restaurants.restaurants || []).find(r => r.slug === slug);
+        if (!r) { document.getElementById('restaurant-header').innerHTML = '<div class="empty-state"><h3>Restaurant not found</h3></div>'; return; }
+
+        const data = await API.get('/customer/restaurants/' + r.id);
+        restaurantData = data;
+        renderRestaurant(data);
+    } catch (e) {
+        document.getElementById('restaurant-header').innerHTML = '<div class="empty-state"><h3>Failed to load</h3><p>' + (e.detail || '') + '</p></div>';
+    }
+}
+
+function renderRestaurant(r) {
+    document.title = r.name + ' - ChittoorEats';
+    document.getElementById('restaurant-header').innerHTML = `
+        <div class="card">
+            <h1 style="font-size: 22px; font-weight: 800; margin-bottom: 4px;">${r.name}</h1>
+            <p style="font-size: 13px; color: var(--text-light); margin-bottom: 8px;">${(r.cuisine_types || []).join(', ')}</p>
+            <div style="display: flex; gap: 16px; font-size: 13px; color: var(--text-light); align-items: center;">
+                ${r.rating > 0 ? `<span class="restaurant-rating">★ ${r.rating.toFixed(1)} (${r.total_ratings})</span>` : '<span class="badge badge-status">New</span>'}
+                <span>${r.avg_prep_time || 20} min</span>
+                ${r.is_veg ? '<span class="badge badge-veg">Pure Veg</span>' : ''}
+            </div>
+            <p style="font-size: 13px; color: var(--text-light); margin-top: 8px;">${r.address}</p>
+            ${!r.is_open ? '<div style="margin-top: 8px;"><span class="badge badge-error">Currently Closed</span></div>' : ''}
+        </div>`;
+
+    const menuSection = document.getElementById('menu-section');
+    if (!r.categories || r.categories.length === 0) {
+        menuSection.innerHTML = '<div class="empty-state"><h3>No menu available</h3></div>';
+        return;
+    }
+
+    menuSection.innerHTML = r.categories.map(cat => `
+        <div class="card" style="margin-bottom: 16px;">
+            <h3 style="font-size: 16px; font-weight: 700; margin-bottom: 12px; color: var(--text);">${cat.name} (${cat.items.length})</h3>
+            ${cat.items.map(item => {
+                const cartItem = Cart.getItems().find(i => i.id === item.id);
+                return `
+                <div class="menu-item">
+                    <div class="menu-item-info">
+                        <div class="menu-item-name">
+                            <span class="veg-icon ${item.is_veg ? '' : 'nonveg-icon'}"></span>
+                            ${item.name}
+                        </div>
+                        ${item.description ? `<div class="menu-item-desc">${item.description}</div>` : ''}
+                        <div class="menu-item-price">${formatPrice(item.price)}</div>
+                    </div>
+                    <div style="display: flex; flex-direction: column; align-items: center; gap: 8px;">
+                        ${item.photo ? `<img src="${item.photo}" class="menu-item-photo" alt="${item.name}">` : ''}
+                        ${!item.is_available ? '<span class="badge badge-error" style="font-size: 10px;">Unavailable</span>' :
+                            cartItem ? `
+                            <div class="qty-control">
+                                <button onclick="changeQty('${item.id}', ${cartItem.quantity - 1})">−</button>
+                                <span>${cartItem.quantity}</span>
+                                <button onclick="changeQty('${item.id}', ${cartItem.quantity + 1})">+</button>
+                            </div>` :
+                            `<button class="add-btn" onclick="addToCart('${item.id}')">ADD</button>`
+                        }
+                    </div>
+                </div>`;
+            }).join('')}
+        </div>
+    `).join('');
+}
+
+function addToCart(itemId) {
+    if (!restaurantData) return;
+    let item = null;
+    for (const cat of restaurantData.categories) {
+        item = cat.items.find(i => i.id === itemId);
+        if (item) break;
+    }
+    if (!item) return;
+
+    const added = Cart.addItem(
+        { id: item.id, name: item.name, price: item.price, is_veg: item.is_veg, photo: item.photo },
+        { id: restaurantData.id, name: restaurantData.name, slug: restaurantData.slug }
+    );
+    if (added) {
+        showToast(item.name + ' added to cart');
+        renderRestaurant(restaurantData);
+        updateCartUI();
+    }
+}
+
+function changeQty(itemId, qty) {
+    Cart.updateQuantity(itemId, qty);
+    renderRestaurant(restaurantData);
+    updateCartUI();
+}
+
+function updateCartUI() {
+    const count = Cart.getCount();
+    const badge = document.getElementById('cart-badge');
+    const summary = document.getElementById('cart-summary');
+    if (count > 0) {
+        badge.style.display = 'flex'; badge.textContent = count;
+        summary.style.display = 'block';
+        document.getElementById('cart-count-text').textContent = count + ' item' + (count > 1 ? 's' : '');
+        document.getElementById('cart-total-text').textContent = formatPrice(Cart.getTotal());
+    } else { badge.style.display = 'none'; summary.style.display = 'none'; }
+}
+
+loadRestaurant();
+updateCartUI();
+</script>
+{% endblock %}

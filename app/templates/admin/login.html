@@ -1,0 +1,39 @@
+{% extends "shared/base.html" %}
+{% block title %}Admin Login - ChittoorEats{% endblock %}
+{% block body %}
+<div class="auth-shell">
+    <div class="container">
+        <div class="auth-brand">
+            <div class="logo" style="font-size: 28px;">Chittoor<span>Eats</span></div>
+            <p style="font-weight:600;">Admin Panel</p>
+        </div>
+        <div class="auth-card" style="max-width: 420px; margin: 0 auto;">
+            <h2 class="auth-title">Sign in to Admin</h2>
+            <p class="auth-sub">Restricted access. Use your admin credentials to continue.</p>
+            <div class="input-group"><label>Email</label><input type="email" id="email" placeholder="admin@chittooreats.com"></div>
+            <div class="input-group"><label>Password</label><input type="password" id="password" placeholder="Password"></div>
+            <button class="btn btn-primary auth-btn" id="login-btn" onclick="login()">Login</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function login() {
+    const email = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+    if (!email || !password) { showToast('Fill all fields'); return; }
+    const btn = document.getElementById('login-btn');
+    btn.disabled = true; btn.textContent = 'Logging in...';
+    try {
+        const data = await API.post('/auth/admin/login', { email, password });
+        API.setAuth(data);
+        location.href = '/admin-panel';
+    } catch (e) {
+        showToast(e.detail || 'Invalid credentials');
+        btn.disabled = false; btn.textContent = 'Login';
+    }
+}
+document.getElementById('password').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
+</script>
+{% endblock %}

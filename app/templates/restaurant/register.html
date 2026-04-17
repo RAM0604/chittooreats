@@ -1,0 +1,39 @@
+{% extends "shared/base.html" %}
+{% block title %}Restaurant Register - ChittoorEats{% endblock %}
+{% block body %}
+<div class="container" style="min-height: 100vh; display: flex; flex-direction: column; justify-content: center; padding: 24px 16px;">
+    <div style="text-align: center; margin-bottom: 32px;">
+        <div class="logo" style="font-size: 28px; font-weight: 800; color: var(--primary);">Chittoor<span style="color: var(--secondary);">Eats</span></div>
+        <p style="color: var(--text-light); margin-top: 8px;">Register your restaurant</p>
+    </div>
+    <div class="card" style="padding: 24px;">
+        <div class="input-group"><label>Your Name</label><input type="text" id="name" placeholder="Owner name"></div>
+        <div class="input-group"><label>Restaurant Name</label><input type="text" id="rname" placeholder="Restaurant name"></div>
+        <div class="input-group"><label>Email</label><input type="email" id="email" placeholder="your@email.com"></div>
+        <div class="input-group"><label>Password</label><input type="password" id="password" placeholder="Create password"></div>
+        <button class="btn btn-primary" onclick="register()">Register</button>
+        <div style="text-align: center; margin-top: 16px;">
+            <span style="color: var(--text-light); font-size: 14px;">Already registered? </span>
+            <a href="/dashboard/login" style="color: var(--primary); font-weight: 600; font-size: 14px;">Login</a>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function register() {
+    const name = document.getElementById('name').value.trim();
+    const restaurant_name = document.getElementById('rname').value.trim();
+    const email = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+    if (!name || !restaurant_name || !email || !password) { showToast('Please fill all fields'); return; }
+    if (password.length < 6) { showToast('Password must be at least 6 characters'); return; }
+    try {
+        const data = await API.post('/auth/restaurant/register', { name, restaurant_name, email, password });
+        API.setAuth(data);
+        showToast('Registration successful!');
+        setTimeout(() => location.href = '/dashboard', 500);
+    } catch (e) { showToast(e.detail || 'Registration failed'); }
+}
+</script>
+{% endblock %}

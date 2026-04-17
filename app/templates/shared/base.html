@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#E23744">
+    <meta name="description" content="ChittoorEats - Hyperlocal Food Delivery in Chittoor">
+    <link rel="manifest" href="/static/manifest.json">
+    <link rel="icon" type="image/png" sizes="96x96" href="/static/images/icon-96x96.png">
+    <link rel="apple-touch-icon" sizes="152x152" href="/static/images/icon-152x152.png">
+    <link rel="apple-touch-icon" sizes="192x192" href="/static/images/icon-192x192.png">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/style.css">
+    <title>{% block title %}ChittoorEats{% endblock %}</title>
+    {% block head %}{% endblock %}
+</head>
+<body>
+    {% block body %}{% endblock %}
+    <div id="toast-container"></div>
+    <div id="notification-modal" class="modal-overlay" onclick="if(event.target===this)closeNotifications()">
+        <div class="modal" style="max-height:70vh;">
+            <div class="modal-header">
+                <h3>Notifications</h3>
+                <div style="display:flex;gap:8px;align-items:center;">
+                    <button onclick="markAllNotificationsRead()" style="font-size:12px;color:var(--primary);font-weight:600;">Mark all read</button>
+                    <button class="modal-close" onclick="closeNotifications()">&#10005;</button>
+                </div>
+            </div>
+            <div id="notif-list" style="overflow-y:auto;max-height:50vh;"></div>
+        </div>
+    </div>
+    <script src="/static/js/api.js"></script>
+    <script src="https://js.pusher.com/8.4.0/pusher.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js"></script>
+    <script>
+    async function registerFCMToken(swReg, fbMessaging, vapidKey) {
+        const ceToken = localStorage.getItem('ce_token');
+        if (!ceToken) return;
+        try {
+            const readyReg = await navigator.serviceWorker.ready;
+            const tokenOpts = { serviceWorkerRegistration: readyReg };
+            if (vapidKey) tokenOpts.vapidKey = vapidKey;
+            const fcmToken = await fbMessaging.getToken(tokenOpts);
+            if (fcmToken) {
+                await API.post('/notifications/register-fcm', { fcm_token: fcmToken });
+                console.log('[FCM] Token registered successfully');
+            } else {
+                console.log('[FCM] No token returned — check VAPID key and Firebase project setup');
+            }
+        } catch (e) {
+            console.log('[FCM] getToken failed:', e.message || e);
+        }
+    }
+
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', async () => {
+            try {
+                const swReg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+                console.log('SW registered:', swReg.scope);
+
+                const config = await fetch('/api/auth/firebase-config').then(r => r.json());
+                if (!config.apiKey) return;
+
+                const activeWorker = swReg.active || (await navigator.serviceWorker.ready).active;
+                if (activeWorker) activeWorker.postMessage({ type: 'FIREBASE_CONFIG', config });
+
+                if (!firebase.apps.length) firebase.initializeApp(config);
+                const fbMessaging = firebase.messaging();
+
+                fbMessaging.onMessage(payload => {
+                    const title = payload.notification?.title || 'ChittoorEats';
+                    const body = payload.notification?.body || '';
+                    if (typeof showToast === 'function') showToast('🔔 ' + title + ': ' + body);
+                    if (typeof NotificationManager !== 'undefined') NotificationManager.updateBadge();
+                });
+
+                const vapidKey = config.vapidKey || '';
+                window._vapidKey = vapidKey;
+                window._fbMessaging = fbMessaging;
+                const ceToken = localStorage.getItem('ce_token');
+
+                if (ceToken && Notification.permission === 'granted') {
+                    await registerFCMToken(swReg, fbMessaging, vapidKey);
+                }
+            } catch (e) {
+                console.log('[SW/FCM] Setup error:', e.message || e);
+            }
+        });
+    }
+    </script>
+    <script>
+    async function openNotifications() {
+        document.getElementById('notification-modal').classList.add('active');
+        const data = await NotificationManager.loadNotifications();
+        const list = document.getElementById('notif-list');
+        if (!data.notifications || data.notifications.length === 0) {
+            list.innerHTML = '<div class="empty-state"><h3>No notifications</h3><p>You\'re all caught up!</p></div>';
+            return;
+        }
+        list.innerHTML = data.notifications.map(n => `
+            <div style="padding:12px;border-bottom:1px solid var(--border);${n.is_read ? 'opacity:0.6;' : 'background:#FFF8F0;'}">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+                    <div style="font-weight:600;font-size:14px;">${n.title}</div>
+                    <span style="font-size:11px;color:var(--text-light);white-space:nowrap;margin-left:8px;">${timeAgo(n.created_at)}</span>
+                </div>
+                <div style="font-size:13px;color:var(--text-light);margin-top:4px;">${n.body}</div>
+            </div>
+        `).join('');
+    }
+    function closeNotifications() { document.getElementById('notification-modal').classList.remove('active'); }
+    async function markAllNotificationsRead() {
+        await NotificationManager.markAllRead();
+        openNotifications();
+    }
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

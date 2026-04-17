@@ -1,0 +1,126 @@
+{% extends "shared/base.html" %}
+{% block title %}My Orders - ChittoorEats{% endblock %}
+{% block head %}
+<style>
+.order-card { background: white; border-radius: 16px; padding: 16px; margin-bottom: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.06); transition: all 0.2s; }
+.order-card:active { transform: scale(0.98); }
+.order-card.has-active { border-left: 4px solid #FC8019; }
+.order-status-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; }
+.chip-active { background: #FFF3E0; color: #FC8019; }
+.chip-delivered { background: #E8F8EF; color: #27ae60; }
+.chip-cancelled { background: #FDEAEA; color: #e74c3c; }
+.order-actions { display: flex; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #f0f0f0; }
+.order-actions a { flex: 1; text-align: center; padding: 10px; border-radius: 10px; font-size: 13px; font-weight: 600; transition: all 0.2s; }
+.track-btn { background: linear-gradient(135deg, #FC8019, #E23744); color: white !important; }
+.invoice-btn { background: #f8f9fa; color: #1a1a2e !important; border: 1px solid #e9ecef; }
+.rate-btn { background: #FFF3E0; color: #FC8019 !important; }
+.active-order-pulse { position: relative; overflow: hidden; }
+.active-order-pulse::after { content: ''; position: absolute; top: 0; right: 0; width: 8px; height: 8px; border-radius: 50%; background: #FC8019; margin: 16px; animation: activePulse 2s infinite; }
+@keyframes activePulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+</style>
+{% endblock %}
+{% block body %}
+<div class="container" style="padding-bottom: 70px;">
+    <header class="header">
+        <div class="logo">Chittoor<span>Eats</span></div>
+        <div style="display:flex;gap:12px;align-items:center;">
+            <button onclick="openNotifications()" style="position:relative;font-size:18px;">🔔<span id="notif-badge" style="display:none;position:absolute;top:-4px;right:-6px;background:var(--primary);color:white;width:16px;height:16px;border-radius:50%;font-size:10px;align-items:center;justify-content:center;font-weight:700;">0</span></button>
+        </div>
+    </header>
+
+    <h2 style="font-size: 20px; font-weight: 800; margin: 16px 0 12px;">Your Orders</h2>
+
+    <div id="orders-content">
+        <div class="loading"><div class="spinner"></div></div>
+    </div>
+</div>
+<nav class="bottom-nav">
+    <a href="/"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>Home</a>
+    <a href="/my-orders" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Orders</a>
+    <a href="#" id="nav-profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Profile</a>
+</nav>
+{% endblock %}
+{% block scripts %}
+<script>
+const activeStatuses = ['placed','accepted','preparing','partner_assigned','partner_reached','picked_up','on_the_way'];
+const statusLabels = {placed:'Order Placed',accepted:'Confirmed',preparing:'Preparing',partner_assigned:'Partner Assigned',partner_reached:'At Restaurant',picked_up:'Picked Up',on_the_way:'On the Way',delivered:'Delivered',cancelled:'Cancelled'};
+
+async function loadOrders() {
+    if (!API.isLoggedIn()) {
+        document.getElementById('orders-content').innerHTML = `
+            <div class="empty-state" style="padding: 60px 20px;">
+                <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#ddd" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                <h3 style="margin-top: 16px;">Login to see your orders</h3>
+                <p>Track your orders, download invoices, and reorder</p>
+                <a href="/login" class="btn btn-primary btn-sm" style="margin-top: 16px; width: auto;">Login</a>
+            </div>`;
+        return;
+    }
+    try {
+        const data = await API.get('/customer/orders');
+        const orders = data.orders || [];
+        if (orders.length === 0) {
+            document.getElementById('orders-content').innerHTML = `
+                <div class="empty-state" style="padding: 60px 20px;">
+                    <div style="font-size: 64px; margin-bottom: 16px;">🍽️</div>
+                    <h3>No orders yet</h3>
+                    <p>Discover restaurants near you and place your first order</p>
+                    <a href="/" class="btn btn-primary btn-sm" style="margin-top: 16px; width: auto;">Browse Restaurants</a>
+                </div>`;
+            return;
+        }
+
+        const active = orders.filter(o => activeStatuses.includes(o.status));
+        const past = orders.filter(o => !activeStatuses.includes(o.status));
+
+        let html = '';
+
+        if (active.length > 0) {
+            html += `<div style="font-size:14px;font-weight:700;color:#FC8019;margin-bottom:8px;display:flex;align-items:center;gap:6px;"><span style="width:8px;height:8px;border-radius:50%;background:#FC8019;animation:activePulse 2s infinite;"></span> Active Orders (${active.length})</div>`;
+            active.forEach(o => { html += renderOrderCard(o, true); });
+        }
+
+        if (past.length > 0) {
+            html += `<div style="font-size:14px;font-weight:700;color:#666;margin:20px 0 8px;">Past Orders</div>`;
+            past.forEach(o => { html += renderOrderCard(o, false); });
+        }
+
+        document.getElementById('orders-content').innerHTML = html;
+    } catch (e) {
+        document.getElementById('orders-content').innerHTML = '<div class="empty-state"><h3>Failed to load orders</h3><p>Please try again</p></div>';
+    }
+}
+
+function renderOrderCard(o, isActive) {
+    const chipClass = isActive ? 'chip-active' : o.status === 'delivered' ? 'chip-delivered' : 'chip-cancelled';
+    return `
+        <div class="order-card ${isActive ? 'has-active active-order-pulse' : ''}">
+            <a href="/track/${o.id}" style="display:block;">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;">
+                    <div>
+                        <div style="font-weight:700;font-size:15px;">${o.restaurant_name}</div>
+                        <div style="font-size:12px;color:#999;margin-top:2px;">${o.order_number} · ${timeAgo(o.created_at)}</div>
+                    </div>
+                    <span class="order-status-chip ${chipClass}">${isActive ? statusLabels[o.status] || o.status : o.status === 'delivered' ? '✓ Delivered' : '✕ Cancelled'}</span>
+                </div>
+                <div style="font-size:13px;color:#666;margin-bottom:8px;">${o.items.map(i => i.name + (i.quantity > 1 ? ' ×' + i.quantity : '')).join(', ')}</div>
+                <div style="font-weight:700;color:#1a1a2e;">${formatPrice(o.grand_total)}</div>
+            </a>
+            <div class="order-actions">
+                ${isActive ? `<a href="/track/${o.id}" class="track-btn">📍 Track Order</a>` : ''}
+                ${o.status === 'delivered' ? `<a href="/api/orders/${o.id}/invoice" target="_blank" class="invoice-btn">📄 Invoice</a><a href="/track/${o.id}" class="rate-btn">⭐ Rate</a>` : ''}
+                ${o.status === 'cancelled' ? `<a href="/" class="invoice-btn">🔄 Reorder</a>` : ''}
+            </div>
+        </div>`;
+}
+
+document.getElementById('nav-profile')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (API.isLoggedIn()) { if (confirm('Log out?')) { API.clearAuth(); location.reload(); } }
+    else { location.href = '/login'; }
+});
+
+loadOrders();
+NotificationManager.init();
+</script>
+{% endblock %}

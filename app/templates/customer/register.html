@@ -1,0 +1,313 @@
+{% extends "shared/base.html" %}
+{% block title %}Create Account - ChittoorEats{% endblock %}
+{% block body %}
+<div class="auth-shell">
+    <div class="container">
+        <div class="auth-split">
+            <div class="auth-side">
+                <svg class="auth-illustration" viewBox="0 0 240 200" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <defs>
+                        <linearGradient id="bowlGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#FFD68A"/>
+                            <stop offset="100%" stop-color="#FC8019"/>
+                        </linearGradient>
+                        <linearGradient id="scootGrad" x1="0" y1="0" x2="1" y2="1">
+                            <stop offset="0%" stop-color="#E23744"/>
+                            <stop offset="100%" stop-color="#FC8019"/>
+                        </linearGradient>
+                    </defs>
+                    <ellipse cx="120" cy="178" rx="92" ry="8" fill="rgba(28,28,28,0.08)"/>
+                    <g transform="translate(118,40)">
+                        <circle class="steam-puff" cx="-8" cy="0" r="4" fill="#fff" opacity="0.7"/>
+                        <circle class="steam-puff" cx="0" cy="-4" r="5" fill="#fff" opacity="0.7"/>
+                        <circle class="steam-puff" cx="10" cy="0" r="4" fill="#fff" opacity="0.7"/>
+                    </g>
+                    <g transform="translate(40,80)">
+                        <rect x="2" y="0" width="58" height="48" rx="8" fill="url(#scootGrad)"/>
+                        <rect x="14" y="14" width="34" height="20" rx="4" fill="rgba(255,255,255,0.25)"/>
+                        <text x="31" y="29" text-anchor="middle" font-family="Inter, sans-serif" font-weight="800" font-size="11" fill="#fff">CE</text>
+                        <path d="M55 30 L110 30 Q130 30 132 50 L132 70 L48 70 Q40 70 40 60 L40 40 Q40 30 55 30 Z" fill="url(#scootGrad)"/>
+                        <rect x="78" y="22" width="38" height="12" rx="6" fill="#1c1c1c"/>
+                        <path d="M132 38 L154 22" stroke="#1c1c1c" stroke-width="5" stroke-linecap="round"/>
+                        <circle cx="156" cy="20" r="5" fill="#1c1c1c"/>
+                        <circle cx="148" cy="42" r="6" fill="#FFD68A"/>
+                        <g transform="translate(58,82)">
+                            <circle cx="0" cy="0" r="16" fill="#1c1c1c"/>
+                            <circle class="scoot-wheel" cx="0" cy="0" r="10" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="6 4"/>
+                            <circle cx="0" cy="0" r="4" fill="#7E808C"/>
+                        </g>
+                        <g transform="translate(132,82)">
+                            <circle cx="0" cy="0" r="16" fill="#1c1c1c"/>
+                            <circle class="scoot-wheel" cx="0" cy="0" r="10" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="6 4"/>
+                            <circle cx="0" cy="0" r="4" fill="#7E808C"/>
+                        </g>
+                    </g>
+                    <g transform="translate(108,38)">
+                        <ellipse cx="0" cy="14" rx="22" ry="6" fill="#1c1c1c" opacity="0.15"/>
+                        <path d="M-22 8 Q-22 22 0 22 Q22 22 22 8 Z" fill="url(#bowlGrad)"/>
+                        <ellipse cx="0" cy="8" rx="22" ry="5" fill="#fff" opacity="0.4"/>
+                    </g>
+                </svg>
+                <div class="desktop-only">
+                    <h1>New here? <br>Let's get you started.</h1>
+                    <p>Create your ChittoorEats account in seconds — discover restaurants near you, track orders live, and never miss a deal.</p>
+                </div>
+            </div>
+
+            <div class="auth-form-side">
+                <div class="auth-brand">
+                    <div class="logo" style="font-size: 30px;">Chittoor<span>Eats</span></div>
+                    <p>Order delicious food from Chittoor</p>
+                </div>
+
+                <div class="auth-card">
+                    <!-- Step 1: Enter Phone -->
+                    <div id="step-phone" class="auth-step">
+                        <h2 class="auth-title">Create your account</h2>
+                        <p class="auth-sub">Enter your mobile number to get started. We'll send you an OTP to verify.</p>
+                        <div class="input-group">
+                            <label>Mobile Number</label>
+                            <div style="display: flex; gap: 8px; align-items: center;">
+                                <div class="phone-prefix">🇮🇳 +91</div>
+                                <input type="tel" id="phone-input" placeholder="10-digit mobile number" maxlength="10"
+                                    style="flex: 1; font-size: 18px; letter-spacing: 2px; font-weight: 600;"
+                                    oninput="this.value=this.value.replace(/[^0-9]/,'')"
+                                    onkeydown="if(event.key==='Enter')continueWithPhone()">
+                            </div>
+                        </div>
+                        <button class="btn btn-primary auth-btn" id="continue-btn" onclick="continueWithPhone()">Get Started</button>
+                    </div>
+
+                    <!-- Step 2: Enter OTP -->
+                    <div id="step-otp" class="auth-step" style="display: none;">
+                        <div style="text-align: center; margin-bottom: 18px;">
+                            <div style="font-size: 44px;">📱</div>
+                            <h2 class="auth-title" style="margin-top:6px;">Enter OTP</h2>
+                            <p class="auth-sub" style="margin-bottom:0;">Sent to <strong id="otp-sent-phone"></strong></p>
+                        </div>
+                        <div class="input-group" id="otp-input-wrap">
+                            <input type="text" id="otp-input" placeholder="— — — — — —" maxlength="6"
+                                style="text-align: center; font-size: 26px; letter-spacing: 12px; font-weight: 800; padding: 14px;"
+                                oninput="this.value=this.value.replace(/[^0-9]/,''); if(this.value.length===6) verifyOTP()"
+                                onkeydown="if(event.key==='Enter')verifyOTP()">
+                        </div>
+                        <button class="btn btn-primary auth-btn" id="verify-otp-btn" onclick="verifyOTP()">Verify OTP</button>
+                        <div style="text-align: center; margin-top: 14px;">
+                            <button onclick="resendOTP()" id="resend-btn" disabled
+                                style="color: var(--text-light); font-size: 13px; font-weight: 500; background: none; border: none; cursor: pointer;">
+                                Resend OTP <span id="resend-timer" style="color: var(--primary); font-weight: 700;"></span>
+                            </button>
+                        </div>
+                        <div style="text-align: center; margin-top: 8px;">
+                            <button onclick="goBack()" style="font-size: 13px; color: var(--text-light); background: none; border: none; cursor: pointer;">← Change number</button>
+                        </div>
+                    </div>
+
+                    <!-- Step 3: Name -->
+                    <div id="step-name" class="auth-step" style="display: none;">
+                        <div style="text-align: center; margin-bottom: 18px;">
+                            <div style="font-size: 44px;">👋</div>
+                            <h2 class="auth-title" style="margin-top:6px;">Almost there!</h2>
+                            <p class="auth-sub" style="margin-bottom:0;">What should we call you?</p>
+                        </div>
+                        <div class="input-group">
+                            <label>Your Name</label>
+                            <input type="text" id="name-input" placeholder="Enter your full name"
+                                style="font-size: 16px;"
+                                onkeydown="if(event.key==='Enter')createAccount()">
+                        </div>
+                        <button class="btn btn-primary auth-btn" id="create-account-btn" onclick="createAccount()">Create Account</button>
+                    </div>
+
+                    <!-- Step 4: Success -->
+                    <div id="step-success" class="auth-step" style="display:none; text-align:center; padding: 14px 0;">
+                        <div class="success-check">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M5 12.5l5 5L20 7"/>
+                            </svg>
+                        </div>
+                        <h2 class="auth-title" style="margin-top:10px;">You're in!</h2>
+                        <p class="auth-sub" id="success-msg">Taking you to your home feed…</p>
+                    </div>
+                </div>
+
+                <div class="auth-footer-link">
+                    Already have an account? <a href="/login">Sign in</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+let currentPhone = '';
+let resendInterval = null;
+let verifiedOtp = '';
+
+function transitionStep(toId) {
+    const steps = ['step-phone', 'step-otp', 'step-name', 'step-success'];
+    const current = steps.find(id => {
+        const el = document.getElementById(id);
+        return el && el.style.display !== 'none';
+    });
+    if (current === toId) return;
+    if (current) {
+        const curEl = document.getElementById(current);
+        curEl.classList.add('leaving');
+        setTimeout(() => {
+            curEl.style.display = 'none';
+            curEl.classList.remove('leaving');
+            const next = document.getElementById(toId);
+            next.style.display = 'block';
+            next.classList.remove('auth-step');
+            void next.offsetWidth;
+            next.classList.add('auth-step');
+        }, 200);
+    } else {
+        document.getElementById(toId).style.display = 'block';
+    }
+}
+
+function shakeInput(wrapId) {
+    const el = document.getElementById(wrapId);
+    if (!el) return;
+    el.classList.remove('shake');
+    void el.offsetWidth;
+    el.classList.add('shake');
+}
+
+async function continueWithPhone() {
+    const raw = document.getElementById('phone-input').value.trim();
+    if (raw.length !== 10) {
+        showToast('Please enter a valid 10-digit mobile number');
+        shakeInput('phone-input');
+        return;
+    }
+    currentPhone = '+91' + raw;
+
+    const btn = document.getElementById('continue-btn');
+    btn.disabled = true;
+    btn.textContent = 'Checking…';
+
+    try {
+        const data = await API.post('/auth/phone-check', { phone: currentPhone });
+
+        if (data.action === 'login') {
+            btn.textContent = 'Logging in…';
+            API.setAuth(data);
+            document.getElementById('success-msg').textContent = 'Welcome back, ' + data.name + '!';
+            transitionStep('step-success');
+            setTimeout(() => { location.href = '/'; }, 900);
+        } else {
+            document.getElementById('otp-sent-phone').textContent = currentPhone;
+            transitionStep('step-otp');
+            showToast('OTP sent to ' + currentPhone);
+            startResendTimer(30);
+            setTimeout(() => document.getElementById('otp-input').focus(), 350);
+        }
+    } catch (e) {
+        showToast(e.detail || 'Something went wrong. Please try again.');
+        btn.disabled = false;
+        btn.textContent = 'Get Started';
+    }
+}
+
+async function verifyOTP() {
+    const otp = document.getElementById('otp-input').value.trim();
+    if (otp.length !== 6) {
+        showToast('Please enter the 6-digit OTP');
+        shakeInput('otp-input-wrap');
+        return;
+    }
+
+    const btn = document.getElementById('verify-otp-btn');
+    btn.disabled = true;
+    btn.textContent = 'Verifying...';
+
+    try {
+        const data = await API.post('/auth/verify-otp', { phone: currentPhone, otp });
+
+        if (data.action === 'login') {
+            API.setAuth(data);
+            document.getElementById('success-msg').textContent = 'Welcome back, ' + data.name + '!';
+            transitionStep('step-success');
+            setTimeout(() => { location.href = '/'; }, 900);
+        } else if (data.action === 'register') {
+            verifiedOtp = otp;
+            transitionStep('step-name');
+            setTimeout(() => document.getElementById('name-input').focus(), 350);
+        }
+    } catch (e) {
+        showToast(e.detail || 'Invalid OTP. Please try again.');
+        shakeInput('otp-input-wrap');
+        btn.disabled = false;
+        btn.textContent = 'Verify OTP';
+        document.getElementById('otp-input').value = '';
+    }
+}
+
+async function createAccount() {
+    const name = document.getElementById('name-input').value.trim();
+    if (!name || name.length < 2) {
+        showToast('Please enter your name');
+        return;
+    }
+
+    const btn = document.getElementById('create-account-btn');
+    btn.disabled = true;
+    btn.textContent = 'Creating account...';
+
+    try {
+        const data = await API.post('/auth/register-otp', { phone: currentPhone, otp: verifiedOtp, name });
+        API.setAuth(data);
+        document.getElementById('success-msg').textContent = 'Welcome to ChittoorEats, ' + data.name + '! 🎉';
+        transitionStep('step-success');
+        setTimeout(() => { location.href = '/'; }, 1100);
+    } catch (e) {
+        showToast(e.detail || 'Registration failed. Please try again.');
+        btn.disabled = false;
+        btn.textContent = 'Create Account';
+    }
+}
+
+async function resendOTP() {
+    clearInterval(resendInterval);
+    document.getElementById('resend-btn').disabled = true;
+    document.getElementById('resend-timer').textContent = '';
+    showToast('Resending OTP...');
+    try {
+        await API.post('/auth/send-otp', { phone: currentPhone });
+        showToast('OTP resent!');
+        startResendTimer(30);
+    } catch (e) {
+        showToast(e.detail || 'Failed to resend OTP');
+        document.getElementById('resend-btn').disabled = false;
+    }
+}
+
+function goBack() {
+    document.getElementById('otp-input').value = '';
+    transitionStep('step-phone');
+    document.getElementById('continue-btn').disabled = false;
+    document.getElementById('continue-btn').textContent = 'Get Started';
+}
+
+function startResendTimer(seconds) {
+    const btn = document.getElementById('resend-btn');
+    const timerSpan = document.getElementById('resend-timer');
+    btn.disabled = true;
+    timerSpan.textContent = `(${seconds}s)`;
+    resendInterval = setInterval(() => {
+        seconds--;
+        if (seconds <= 0) {
+            clearInterval(resendInterval);
+            btn.disabled = false;
+            timerSpan.textContent = '';
+        } else {
+            timerSpan.textContent = `(${seconds}s)`;
+        }
+    }, 1000);
+}
+</script>
+{% endblock %}

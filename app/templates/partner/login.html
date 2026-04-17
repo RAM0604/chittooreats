@@ -1,0 +1,178 @@
+{% extends "shared/base.html" %}
+{% block title %}Delivery Partner Login - ChittoorEats{% endblock %}
+{% block body %}
+<div class="auth-shell">
+    <div class="container">
+        <div class="auth-brand">
+            <div class="logo" style="font-size: 28px;">Chittoor<span>Eats</span></div>
+            <p style="font-weight:600;">Delivery Partner</p>
+        </div>
+        <div class="auth-card" style="max-width: 420px; margin: 0 auto;">
+            <div id="login-form">
+                <div style="display:flex;gap:0;margin-bottom:20px;background:#f5f5f5;border-radius:12px;padding:4px;">
+                    <button onclick="switchTab('password')" id="tab-pw" style="flex:1;padding:10px;border-radius:9px;font-weight:600;font-size:13px;background:#fff;color:#1a1a2e;border:none;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.06);transition:all .2s;">Password</button>
+                    <button onclick="switchTab('otp')" id="tab-otp" style="flex:1;padding:10px;border-radius:9px;font-weight:600;font-size:13px;background:transparent;color:#999;border:none;cursor:pointer;transition:all .2s;">OTP Login</button>
+                </div>
+
+                <div id="pw-login">
+                    <form onsubmit="event.preventDefault(); login();">
+                        <div class="input-group">
+                            <label>Phone Number</label>
+                            <div style="display: flex; gap: 8px; align-items:center;">
+                                <div class="phone-prefix">🇮🇳 +91</div>
+                                <input type="tel" id="phone" placeholder="10-digit number" maxlength="10" style="flex: 1;">
+                            </div>
+                        </div>
+                        <div class="input-group">
+                            <label>Password</label>
+                            <input type="password" id="password" placeholder="Enter password">
+                        </div>
+                        <button class="btn btn-primary auth-btn" type="submit" id="login-btn">Login</button>
+                    </form>
+                </div>
+
+                <div id="otp-login" style="display:none;">
+                    <div id="otp-step1">
+                        <div class="input-group">
+                            <label>Phone Number</label>
+                            <div style="display: flex; gap: 8px; align-items:center;">
+                                <div class="phone-prefix">🇮🇳 +91</div>
+                                <input type="tel" id="otp-phone" placeholder="10-digit number" maxlength="10" style="flex: 1;">
+                            </div>
+                        </div>
+                        <div id="recaptcha-container"></div>
+                        <button class="btn btn-primary auth-btn" onclick="sendOTP()" id="send-otp-btn">Send OTP</button>
+                    </div>
+                    <div id="otp-step2" style="display:none;">
+                        <div style="text-align:center;margin-bottom:16px;">
+                            <div style="font-size:40px;">📱</div>
+                            <p style="font-size:13px;color:#666;margin-top:8px;">OTP sent to <b id="otp-display"></b></p>
+                        </div>
+                        <div class="input-group">
+                            <input type="text" id="otp-code" placeholder="Enter 6-digit OTP" maxlength="6" style="text-align:center;font-size:24px;letter-spacing:8px;font-weight:700;">
+                        </div>
+                        <button class="btn btn-primary auth-btn" onclick="verifyOTP()" id="verify-btn">Verify & Login</button>
+                    </div>
+                </div>
+
+                <div style="text-align: center; margin-top: 16px;">
+                    <span style="color: var(--text-light); font-size: 14px;">New partner? </span>
+                    <a href="#" onclick="showRegister()" style="color: var(--primary); font-weight: 600; font-size: 14px;">Register</a>
+                </div>
+            </div>
+            <div id="register-form" style="display: none;">
+                <form onsubmit="event.preventDefault(); register();">
+                    <div class="input-group"><label>Full Name</label><input type="text" id="r-name" placeholder="Your name"></div>
+                    <div class="input-group">
+                        <label>Phone Number</label>
+                        <div style="display: flex; gap: 8px; align-items:center;">
+                            <div class="phone-prefix">🇮🇳 +91</div>
+                            <input type="tel" id="r-phone" placeholder="10-digit number" maxlength="10" style="flex: 1;">
+                        </div>
+                    </div>
+                    <div class="input-group">
+                        <label>Password</label>
+                        <input type="password" id="r-password" placeholder="Create a password" minlength="6">
+                    </div>
+                    <button class="btn btn-primary auth-btn" type="submit">Register</button>
+                </form>
+                <div style="text-align: center; margin-top: 16px;">
+                    <span style="color: var(--text-light); font-size: 14px;">Already registered? </span>
+                    <a href="#" onclick="showLogin()" style="color: var(--primary); font-weight: 600; font-size: 14px;">Login</a>
+                </div>
+            </div>
+        </div>
+        <div class="auth-footer-link">
+            <a href="/partners">← Other partner login</a>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script>
+let confirmationResult = null;
+let recaptchaVerifier = null;
+function switchTab(t) {
+    document.getElementById('pw-login').style.display = t === 'password' ? 'block' : 'none';
+    document.getElementById('otp-login').style.display = t === 'otp' ? 'block' : 'none';
+    document.getElementById('tab-pw').style.background = t === 'password' ? '#fff' : 'transparent';
+    document.getElementById('tab-pw').style.color = t === 'password' ? '#1a1a2e' : '#999';
+    document.getElementById('tab-pw').style.boxShadow = t === 'password' ? '0 2px 6px rgba(0,0,0,0.06)' : 'none';
+    document.getElementById('tab-otp').style.background = t === 'otp' ? '#fff' : 'transparent';
+    document.getElementById('tab-otp').style.color = t === 'otp' ? '#1a1a2e' : '#999';
+    document.getElementById('tab-otp').style.boxShadow = t === 'otp' ? '0 2px 6px rgba(0,0,0,0.06)' : 'none';
+}
+
+function showRegister() { document.getElementById('login-form').style.display = 'none'; document.getElementById('register-form').style.display = 'block'; }
+function showLogin() { document.getElementById('login-form').style.display = 'block'; document.getElementById('register-form').style.display = 'none'; }
+
+async function login() {
+    const phone = document.getElementById('phone').value.trim();
+    const password = document.getElementById('password').value;
+    if (phone.length !== 10) { showToast('Enter valid phone'); return; }
+    if (!password) { showToast('Enter your password'); return; }
+    const btn = document.getElementById('login-btn');
+    btn.disabled = true; btn.textContent = 'Logging in...';
+    try {
+        const data = await API.post('/auth/partner/login', { phone: '+91' + phone, password });
+        API.setAuth(data);
+        location.href = '/delivery';
+    } catch (e) { showToast(e.detail || 'Login failed'); btn.disabled = false; btn.textContent = 'Login'; }
+}
+
+async function sendOTP() {
+    const phone = document.getElementById('otp-phone').value.trim();
+    if (phone.length !== 10) { showToast('Enter valid 10-digit phone'); return; }
+    if (!firebase.apps.length) { showToast('OTP not available. Use password login.'); return; }
+    const btn = document.getElementById('send-otp-btn');
+    btn.disabled = true; btn.textContent = 'Sending...';
+    try {
+        if (recaptchaVerifier) { recaptchaVerifier.clear(); }
+        document.getElementById('recaptcha-container').innerHTML = '';
+        recaptchaVerifier = new firebase.auth.RecaptchaVerifier('recaptcha-container', { size: 'invisible' });
+        confirmationResult = await firebase.auth().signInWithPhoneNumber('+91' + phone, recaptchaVerifier);
+        document.getElementById('otp-step1').style.display = 'none';
+        document.getElementById('otp-step2').style.display = 'block';
+        document.getElementById('otp-display').textContent = '+91 ' + phone;
+        showToast('OTP sent!');
+    } catch (e) {
+        showToast(e.message || 'Failed to send OTP');
+        btn.disabled = false; btn.textContent = 'Send OTP';
+        if (recaptchaVerifier) { try { recaptchaVerifier.clear(); } catch(_){} recaptchaVerifier = null; }
+        document.getElementById('recaptcha-container').innerHTML = '';
+    }
+}
+
+async function verifyOTP() {
+    const code = document.getElementById('otp-code').value.trim();
+    if (code.length !== 6) { showToast('Enter 6-digit OTP'); return; }
+    const btn = document.getElementById('verify-btn');
+    btn.disabled = true; btn.textContent = 'Verifying...';
+    try {
+        const result = await confirmationResult.confirm(code);
+        const idToken = await result.user.getIdToken();
+        const phone = document.getElementById('otp-phone').value.trim();
+        const data = await API.post('/auth/partner/otp-login', { phone: '+91' + phone, firebase_token: idToken });
+        API.setAuth(data);
+        location.href = '/delivery';
+    } catch (e) {
+        showToast(e.code === 'auth/invalid-verification-code' ? 'Invalid OTP' : (e.detail || e.message || 'Failed'));
+        btn.disabled = false; btn.textContent = 'Verify & Login';
+    }
+}
+
+async function register() {
+    const name = document.getElementById('r-name').value.trim();
+    const phone = document.getElementById('r-phone').value.trim();
+    const password = document.getElementById('r-password').value;
+    if (!name || phone.length !== 10) { showToast('Fill all fields'); return; }
+    if (password.length < 6) { showToast('Password must be at least 6 characters'); return; }
+    try {
+        const data = await API.post('/auth/partner/register', { phone: '+91' + phone, name, password });
+        API.setAuth(data);
+        location.href = '/delivery';
+    } catch (e) { showToast(e.detail || 'Registration failed'); }
+}
+</script>
+{% endblock %}

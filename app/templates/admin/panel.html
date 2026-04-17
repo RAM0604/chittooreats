@@ -1,0 +1,456 @@
+{% extends "shared/base.html" %}
+{% block title %}Admin Panel - ChittoorEats{% endblock %}
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+{% endblock %}
+{% block body %}
+<div class="admin-layout">
+    <aside class="admin-sidebar" id="sidebar">
+        <div class="logo">Chittoor<span>Eats</span></div>
+        <div style="padding:0 20px 20px;font-size:12px;color:rgba(255,255,255,0.5);">Admin Panel</div>
+        <nav>
+            <a href="#" class="active" data-section="dashboard" onclick="showSection('dashboard', this); return false;">📊 Dashboard</a>
+            <a href="#" data-section="analytics" onclick="showSection('analytics', this); return false;">📈 Analytics</a>
+            <a href="#" data-section="restaurants" onclick="showSection('restaurants', this); return false;">🍽️ Restaurants</a>
+            <a href="#" data-section="partners" onclick="showSection('partners', this); return false;">🏍️ Partners</a>
+            <a href="#" data-section="orders" onclick="showSection('orders', this); return false;">📦 Orders</a>
+            <a href="#" data-section="subscriptions" onclick="showSection('subscriptions', this); return false;">💳 Subscriptions</a>
+            <a href="#" data-section="broadcast" onclick="showSection('broadcast', this); return false;">📣 Broadcast Push</a>
+            <a href="#" data-section="support" onclick="showSection('support', this); return false;">🎫 Support</a>
+            <a href="#" onclick="logout(); return false;" style="margin-top: 24px; color: var(--primary);">🚪 Logout</a>
+        </nav>
+    </aside>
+
+    <main class="admin-content">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+            <div style="display:flex;gap:12px;align-items:center;">
+                <button onclick="document.getElementById('sidebar').classList.toggle('open')" style="display: none;" class="mobile-menu">☰</button>
+                <h1 style="font-size: 24px; font-weight: 800;" id="section-title">Dashboard</h1>
+            </div>
+            <div style="display:flex;gap:12px;align-items:center;">
+                <button onclick="openNotifications()" style="position:relative;font-size:20px;">🔔<span id="notif-badge" style="display:none;position:absolute;top:-4px;right:-6px;background:var(--primary);color:white;width:16px;height:16px;border-radius:50%;font-size:10px;align-items:center;justify-content:center;font-weight:700;">0</span></button>
+                <span style="font-size: 13px; color: var(--text-light);">Admin</span>
+            </div>
+        </div>
+
+        <div id="section-dashboard">
+            <div id="dashboard-stats"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+
+        <div id="section-analytics" style="display: none;">
+            <div id="analytics-charts"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+
+        <div id="section-restaurants" style="display: none;">
+            <div style="display: flex; gap: 8px; margin-bottom: 16px;">
+                <button class="filter-chip active" onclick="loadRestaurants(null, this)">All</button>
+                <button class="filter-chip" onclick="loadRestaurants(false, this)">Pending</button>
+                <button class="filter-chip" onclick="loadRestaurants(true, this)">Approved</button>
+            </div>
+            <div id="restaurants-table"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+
+        <div id="section-partners" style="display: none;">
+            <div style="display: flex; gap: 8px; margin-bottom: 16px;">
+                <button class="filter-chip active" onclick="loadPartners(null, this)">All</button>
+                <button class="filter-chip" onclick="loadPartners(false, this)">Pending</button>
+                <button class="filter-chip" onclick="loadPartners(true, this)">Approved</button>
+            </div>
+            <div id="partners-table"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+
+        <div id="section-orders" style="display: none;">
+            <div style="display:flex;gap:8px;margin-bottom:16px;overflow-x:auto;">
+                <button class="filter-chip active" onclick="loadOrders(null, this)">All</button>
+                <button class="filter-chip" onclick="loadOrders('placed', this)">Placed</button>
+                <button class="filter-chip" onclick="loadOrders('preparing', this)">Preparing</button>
+                <button class="filter-chip" onclick="loadOrders('on_the_way', this)">In Transit</button>
+                <button class="filter-chip" onclick="loadOrders('delivered', this)">Delivered</button>
+                <button class="filter-chip" onclick="loadOrders('cancelled', this)">Cancelled</button>
+            </div>
+            <div id="orders-table"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+
+        <div id="section-subscriptions" style="display: none;">
+            <div id="subscriptions-content"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+
+        <div id="section-broadcast" style="display: none;">
+            <div class="chart-card" style="max-width:560px;">
+                <h4>Send a push notification</h4>
+                <p style="font-size:13px;color:var(--text-light);margin-bottom:16px;">Reach every device that has installed the app and granted notification permissions.</p>
+                <div class="input-group">
+                    <label>Audience</label>
+                    <select id="bc-target" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:14px;">
+                        <option value="all">Everyone</option>
+                        <option value="customers">Customers only</option>
+                        <option value="restaurants">Restaurants only</option>
+                        <option value="partners">Delivery partners only</option>
+                    </select>
+                </div>
+                <div class="input-group">
+                    <label>Title</label>
+                    <input type="text" id="bc-title" maxlength="120" placeholder="🎉 Weekend Special!">
+                </div>
+                <div class="input-group">
+                    <label>Message</label>
+                    <textarea id="bc-body" rows="4" maxlength="500" placeholder="Get 30% off on all orders this Saturday & Sunday!" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:14px;resize:vertical;"></textarea>
+                </div>
+                <button class="btn btn-primary" id="bc-send-btn" onclick="sendBroadcast()" style="width:100%;">Send Notification</button>
+                <div id="bc-result" style="margin-top:12px;font-size:13px;"></div>
+            </div>
+        </div>
+
+        <div id="section-support" style="display: none;">
+            <div style="display:flex;gap:8px;margin-bottom:16px;overflow-x:auto;">
+                <button class="filter-chip active" onclick="loadTickets(null, this)">All</button>
+                <button class="filter-chip" onclick="loadTickets('open', this)">Open</button>
+                <button class="filter-chip" onclick="loadTickets('in_progress', this)">In Progress</button>
+                <button class="filter-chip" onclick="loadTickets('closed', this)">Closed</button>
+            </div>
+            <div id="support-list"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+    </main>
+</div>
+
+<!-- Ticket modal -->
+<div id="ticket-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:200;align-items:center;justify-content:center;padding:16px;" onclick="if(event.target.id==='ticket-modal')closeTicketModal()">
+    <div style="background:#fff;border-radius:12px;max-width:560px;width:100%;padding:24px;max-height:90vh;overflow-y:auto;">
+        <div style="display:flex;justify-content:space-between;align-items:start;gap:12px;margin-bottom:12px;">
+            <h3 id="tm-subject" style="font-weight:700;font-size:18px;flex:1;"></h3>
+            <button onclick="closeTicketModal()" style="font-size:22px;color:var(--text-light);">×</button>
+        </div>
+        <div style="font-size:12px;color:var(--text-light);margin-bottom:8px;" id="tm-meta"></div>
+        <div style="background:#f6f7f9;padding:12px;border-radius:8px;font-size:14px;line-height:1.5;margin-bottom:16px;white-space:pre-wrap;" id="tm-message"></div>
+
+        <div class="input-group">
+            <label>Status</label>
+            <select id="tm-status" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:14px;">
+                <option value="open">Open</option>
+                <option value="in_progress">In Progress</option>
+                <option value="closed">Closed</option>
+            </select>
+        </div>
+        <div class="input-group">
+            <label>Your reply (saved on the ticket)</label>
+            <textarea id="tm-response" rows="4" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:14px;resize:vertical;" placeholder="Write a response to the user..."></textarea>
+        </div>
+        <button class="btn btn-primary" id="tm-save-btn" onclick="saveTicket()" style="width:100%;">Save Update</button>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<style>
+@media(max-width:768px){.mobile-menu{display:block!important;}}
+.chart-card { background: var(--white); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow); margin-bottom: 16px; }
+.chart-card h4 { font-weight: 700; margin-bottom: 16px; }
+.chart-container { position: relative; height: 280px; }
+.ticket-row { background:#fff; border-radius:10px; padding:14px 16px; margin-bottom:10px; box-shadow:var(--shadow); display:flex; gap:12px; align-items:start; cursor:pointer; transition:transform .1s; }
+.ticket-row:hover { transform: translateY(-1px); }
+</style>
+<script>
+let currentTicket = null;
+
+async function init() {
+    if (!API.isLoggedIn() || API.getRole() !== 'admin') { location.href = '/admin-panel/login'; return; }
+    loadDashboard();
+    NotificationManager.init();
+}
+
+function showSection(section, el) {
+    document.querySelectorAll('[id^="section-"]').forEach(s => s.style.display = 'none');
+    document.getElementById('section-' + section).style.display = 'block';
+    document.querySelectorAll('.admin-sidebar nav a').forEach(a => a.classList.remove('active'));
+    if (el) el.classList.add('active');
+    else { const m = document.querySelector(`.admin-sidebar nav a[data-section="${section}"]`); if (m) m.classList.add('active'); }
+    const titles = { dashboard:'Dashboard', analytics:'Analytics', restaurants:'Restaurants', partners:'Partners', orders:'Orders', subscriptions:'Subscriptions', broadcast:'Broadcast Push', support:'Support Tickets' };
+    document.getElementById('section-title').textContent = titles[section] || section;
+    document.getElementById('sidebar').classList.remove('open');
+    if (section === 'dashboard') loadDashboard();
+    if (section === 'analytics') loadAnalytics();
+    if (section === 'restaurants') loadRestaurants();
+    if (section === 'partners') loadPartners();
+    if (section === 'orders') loadOrders();
+    if (section === 'subscriptions') loadSubscriptions();
+    if (section === 'support') loadTickets();
+}
+
+async function loadDashboard() {
+    try {
+        const d = await API.get('/admin/dashboard');
+        document.getElementById('dashboard-stats').innerHTML = `
+            <div class="stats-grid">
+                <div class="stat-card" style="border-left: 4px solid var(--primary);"><div class="value">${d.orders.today.count}</div><div class="label">Today's Orders</div></div>
+                <div class="stat-card" style="border-left: 4px solid var(--green);"><div class="value">${formatPrice(d.orders.today.gmv)}</div><div class="label">Today's GMV</div></div>
+                <div class="stat-card" style="border-left: 4px solid var(--secondary);"><div class="value">${d.orders.active}</div><div class="label">Active Orders</div></div>
+                <div class="stat-card" style="border-left: 4px solid var(--blue);"><div class="value">${d.orders.month.count}</div><div class="label">Month Orders</div></div>
+                <div class="stat-card"><div class="value">${d.restaurants.active}</div><div class="label">Active Restaurants</div></div>
+                <div class="stat-card"><div class="value" style="color:var(--secondary);">${d.restaurants.pending_approval}</div><div class="label">Pending Restaurants</div></div>
+                <div class="stat-card"><div class="value" style="color:var(--green);">${d.partners.online}</div><div class="label">Online Partners</div></div>
+                <div class="stat-card"><div class="value" style="color:var(--secondary);">${d.partners.pending_approval}</div><div class="label">Pending Partners</div></div>
+                <div class="stat-card"><div class="value">${d.customers.total}</div><div class="label">Total Customers</div></div>
+                <div class="stat-card"><div class="value">${formatPrice(d.orders.all_time.gmv)}</div><div class="label">All-Time GMV</div></div>
+                <div class="stat-card"><div class="value">${d.orders.all_time.count}</div><div class="label">All-Time Orders</div></div>
+                <div class="stat-card" style="border-left: 4px solid var(--green);"><div class="value">${formatPrice(d.revenue.mrr)}</div><div class="label">Subscription MRR</div></div>
+            </div>`;
+    } catch (e) { document.getElementById('dashboard-stats').innerHTML = '<div class="empty-state"><h3>Failed to load</h3></div>'; }
+}
+
+async function loadAnalytics() {
+    try {
+        const data = await API.get('/admin/analytics/chart-data');
+        document.getElementById('analytics-charts').innerHTML = `
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+                <div class="chart-card"><h4>GMV Trend (14 Days)</h4><div class="chart-container"><canvas id="gmvChart"></canvas></div></div>
+                <div class="chart-card"><h4>Order Volume</h4><div class="chart-container"><canvas id="orderVolumeChart"></canvas></div></div>
+                <div class="chart-card"><h4>Order Status Distribution</h4><div class="chart-container"><canvas id="statusDistChart"></canvas></div></div>
+                <div class="chart-card"><h4>Partner Utilization</h4><div class="chart-container"><canvas id="partnerChart"></canvas></div></div>
+            </div>
+            <div class="chart-card"><h4>Peak Hours Today</h4><div class="chart-container"><canvas id="peakChart"></canvas></div></div>
+            ${data.top_restaurants && data.top_restaurants.length > 0 ? `
+            <div class="chart-card">
+                <h4>Top Restaurants</h4>
+                <div class="table-wrap"><table>
+                    <thead><tr><th>#</th><th>Restaurant</th><th>Orders</th><th>Rating</th></tr></thead>
+                    <tbody>${data.top_restaurants.map((r, i) => `<tr><td>${i+1}</td><td style="font-weight:600;">${r.name}</td><td>${r.orders}</td><td>★ ${(r.rating||0).toFixed(1)}</td></tr>`).join('')}</tbody>
+                </table></div>
+            </div>` : ''}`;
+
+        new Chart(document.getElementById('gmvChart'), {
+            type: 'line',
+            data: { labels: data.daily_gmv.map(d => d.date), datasets: [{ label: 'GMV (₹)', data: data.daily_gmv.map(d => d.gmv), borderColor: '#E23744', backgroundColor: 'rgba(226,55,68,0.1)', fill: true, tension: 0.4, borderWidth: 2 }] },
+            options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+        });
+
+        new Chart(document.getElementById('orderVolumeChart'), {
+            type: 'bar',
+            data: { labels: data.daily_gmv.map(d => d.date), datasets: [{ label: 'Orders', data: data.daily_gmv.map(d => d.orders), backgroundColor: 'rgba(252,128,25,0.6)', borderColor: '#FC8019', borderWidth: 1, borderRadius: 4 }] },
+            options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+        });
+
+        if (data.order_status.length > 0) {
+            const statusColors = { placed:'#FC8019', accepted:'#2D7BF6', preparing:'#9B59B6', partner_assigned:'#E67E22', picked_up:'#1ABC9C', on_the_way:'#3498DB', delivered:'#48C479', cancelled:'#E23744' };
+            new Chart(document.getElementById('statusDistChart'), {
+                type: 'doughnut',
+                data: { labels: data.order_status.map(s => s.status), datasets: [{ data: data.order_status.map(s => s.count), backgroundColor: data.order_status.map(s => statusColors[s.status] || '#ccc') }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+            });
+        }
+
+        new Chart(document.getElementById('partnerChart'), {
+            type: 'doughnut',
+            data: { labels: ['Online', 'Offline', 'Pending'], datasets: [{ data: [data.partner_utilization.online, data.partner_utilization.offline, data.partner_utilization.pending], backgroundColor: ['#48C479', '#E8E8E8', '#FC8019'] }] },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+        });
+
+        new Chart(document.getElementById('peakChart'), {
+            type: 'bar',
+            data: { labels: data.peak_hours.map(h => h.hour), datasets: [{ label: 'Orders', data: data.peak_hours.map(h => h.orders), backgroundColor: 'rgba(45,123,246,0.5)', borderColor: '#2D7BF6', borderWidth: 1, borderRadius: 2 }] },
+            options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+        });
+    } catch(e) { document.getElementById('analytics-charts').innerHTML = '<div class="empty-state"><h3>Failed to load analytics</h3></div>'; }
+}
+
+async function loadRestaurants(approved = null, btn = null) {
+    if (btn) { document.querySelectorAll('#section-restaurants .filter-chip').forEach(c => c.classList.remove('active')); btn.classList.add('active'); }
+    try {
+        const url = '/admin/restaurants' + (approved !== null ? '?approved=' + approved : '');
+        const data = await API.get(url);
+        const restaurants = data.restaurants || [];
+        if (restaurants.length === 0) { document.getElementById('restaurants-table').innerHTML = '<div class="empty-state"><h3>No restaurants found</h3></div>'; return; }
+        document.getElementById('restaurants-table').innerHTML = `<div class="table-wrap"><table>
+            <thead><tr><th>Name</th><th>Owner</th><th>Cuisine</th><th>Status</th><th>Rating</th><th>Orders</th><th>Action</th></tr></thead>
+            <tbody>${restaurants.map(r => `<tr>
+                <td style="font-weight: 600;">${r.name}</td>
+                <td>${r.owner_name}<br><span style="font-size: 11px; color: var(--text-light);">${r.email || ''}</span></td>
+                <td>${(r.cuisine_types || []).join(', ')}</td>
+                <td><span class="badge ${r.is_approved ? 'badge-success' : 'badge-warning'}">${r.is_approved ? 'Approved' : 'Pending'}</span></td>
+                <td>★ ${(r.rating || 0).toFixed(1)}</td>
+                <td>${r.total_orders}</td>
+                <td>
+                    ${!r.is_approved ? `<button class="btn btn-green btn-sm" onclick="approveRestaurant('${r.id}')">Approve</button>` : ''}
+                    ${r.is_active ? `<button class="btn btn-sm" style="border:1px solid var(--border); color: var(--text-light); margin-top: 4px;" onclick="suspendRestaurant('${r.id}')">Suspend</button>` : `<button class="btn btn-sm" style="border:1px solid var(--green); color: var(--green); margin-top: 4px;" onclick="activateRestaurant('${r.id}')">Activate</button>`}
+                </td>
+            </tr>`).join('')}</tbody>
+        </table></div>`;
+    } catch (e) { document.getElementById('restaurants-table').innerHTML = '<div class="empty-state"><h3>Failed to load</h3></div>'; }
+}
+
+async function approveRestaurant(id) { try { await API.post('/admin/restaurants/' + id + '/approve'); showToast('Approved'); loadRestaurants(); } catch(e) { showToast('Failed'); } }
+async function suspendRestaurant(id) { try { await API.post('/admin/restaurants/' + id + '/suspend'); showToast('Suspended'); loadRestaurants(); } catch(e) { showToast('Failed'); } }
+async function activateRestaurant(id) { try { await API.post('/admin/restaurants/' + id + '/activate'); showToast('Activated'); loadRestaurants(); } catch(e) { showToast('Failed'); } }
+
+async function loadPartners(approved = null, btn = null) {
+    if (btn) { document.querySelectorAll('#section-partners .filter-chip').forEach(c => c.classList.remove('active')); btn.classList.add('active'); }
+    try {
+        const url = '/admin/partners' + (approved !== null ? '?approved=' + approved : '');
+        const data = await API.get(url);
+        const partners = data.partners || [];
+        if (partners.length === 0) { document.getElementById('partners-table').innerHTML = '<div class="empty-state"><h3>No partners found</h3></div>'; return; }
+        document.getElementById('partners-table').innerHTML = `<div class="table-wrap"><table>
+            <thead><tr><th>Name</th><th>Phone</th><th>Vehicle</th><th>Status</th><th>Rating</th><th>Deliveries</th><th>Action</th></tr></thead>
+            <tbody>${partners.map(p => `<tr>
+                <td style="font-weight: 600;">${p.name}</td>
+                <td>${p.phone || ''}</td>
+                <td>${p.vehicle_type || '-'} ${p.vehicle_number || ''}</td>
+                <td><span class="badge ${p.is_approved ? 'badge-success' : 'badge-warning'}">${p.is_approved ? 'Approved' : 'Pending'}</span>
+                    ${p.is_online ? '<span class="badge badge-status" style="margin-left: 4px;">Online</span>' : ''}</td>
+                <td>★ ${(p.rating || 0).toFixed(1)}</td>
+                <td>${p.total_deliveries}</td>
+                <td>
+                    ${!p.is_approved ? `<button class="btn btn-green btn-sm" onclick="approvePartner('${p.id}')">Approve</button>` : `<button class="btn btn-sm" style="border:1px solid var(--border); color: var(--text-light);" onclick="suspendPartner('${p.id}')">Suspend</button>`}
+                    ${!p.is_approved && p.total_deliveries > 0 ? `<button class="btn btn-sm" style="border:1px solid var(--green); color: var(--green); margin-top: 4px;" onclick="activatePartner('${p.id}')">Re-activate</button>` : ''}
+                </td>
+            </tr>`).join('')}</tbody>
+        </table></div>`;
+    } catch (e) { document.getElementById('partners-table').innerHTML = '<div class="empty-state"><h3>Failed to load</h3></div>'; }
+}
+
+async function approvePartner(id) { try { await API.post('/admin/partners/' + id + '/approve'); showToast('Approved'); loadPartners(); } catch(e) { showToast('Failed'); } }
+async function suspendPartner(id) { try { await API.post('/admin/partners/' + id + '/suspend'); showToast('Suspended'); loadPartners(); } catch(e) { showToast('Failed'); } }
+async function activatePartner(id) { try { await API.post('/admin/partners/' + id + '/activate'); showToast('Activated'); loadPartners(); } catch(e) { showToast('Failed'); } }
+
+async function loadOrders(status = null, btn = null) {
+    if (btn) { document.querySelectorAll('#section-orders .filter-chip').forEach(c => c.classList.remove('active')); btn.classList.add('active'); }
+    try {
+        const url = '/admin/orders' + (status ? '?status=' + status : '');
+        const data = await API.get(url);
+        const orders = data.orders || [];
+        if (orders.length === 0) { document.getElementById('orders-table').innerHTML = '<div class="empty-state"><h3>No orders</h3></div>'; return; }
+        const statusLabels = {placed:'Placed',accepted:'Accepted',preparing:'Preparing',partner_assigned:'Assigned',picked_up:'Picked Up',on_the_way:'On the Way',delivered:'Delivered',cancelled:'Cancelled'};
+        document.getElementById('orders-table').innerHTML = `<div class="table-wrap"><table>
+            <thead><tr><th>Order #</th><th>Restaurant</th><th>Status</th><th>Total</th><th>Payment</th><th>Time</th></tr></thead>
+            <tbody>${orders.map(o => `<tr>
+                <td style="font-weight: 600;">${o.order_number}</td>
+                <td>${o.restaurant_name}</td>
+                <td><span class="badge ${o.status === 'delivered' ? 'badge-success' : o.status === 'cancelled' ? 'badge-error' : 'badge-warning'}">${statusLabels[o.status] || o.status}</span></td>
+                <td style="font-weight: 600;">${formatPrice(o.grand_total)}</td>
+                <td>${(o.payment_method || '').toUpperCase()}</td>
+                <td style="font-size: 12px; color: var(--text-light);">${timeAgo(o.created_at)}</td>
+            </tr>`).join('')}</tbody>
+        </table></div>`;
+    } catch (e) { document.getElementById('orders-table').innerHTML = '<div class="empty-state"><h3>Failed to load</h3></div>'; }
+}
+
+async function loadSubscriptions() {
+    try {
+        const plans = await API.get('/admin/subscription-plans');
+        document.getElementById('subscriptions-content').innerHTML = `
+            <h3 style="font-weight:700;margin-bottom:8px;">Subscription Plans</h3>
+            <p style="font-size:13px;color:var(--text-light);margin-bottom:16px;">Edit prices, item limits and features. Changes are applied immediately to the restaurant signup flow.</p>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;">
+                ${Object.entries(plans.plans).map(([key, plan]) => `
+                    <div class="card" style="border-left:4px solid var(--primary);padding:20px;">
+                        <h4 style="font-weight:700;font-size:18px;margin-bottom:12px;text-transform:capitalize;">${key}</h4>
+                        <div class="input-group">
+                            <label>Price (₹/month)</label>
+                            <input type="number" min="0" id="plan-price-${key}" value="${plan.price}">
+                        </div>
+                        <div class="input-group">
+                            <label>Item limit (-1 = unlimited)</label>
+                            <input type="number" min="-1" id="plan-limit-${key}" value="${plan.item_limit}">
+                        </div>
+                        <div class="input-group">
+                            <label>Features (one per line)</label>
+                            <textarea id="plan-features-${key}" rows="4" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:13px;">${(plan.features || []).join('\n')}</textarea>
+                        </div>
+                        <button class="btn btn-primary btn-sm" onclick="savePlan('${key}')" style="width:100%;">Save</button>
+                    </div>
+                `).join('')}
+            </div>`;
+    } catch(e) { document.getElementById('subscriptions-content').innerHTML = '<div class="empty-state"><h3>Failed to load</h3></div>'; }
+}
+
+async function savePlan(key) {
+    const price = parseInt(document.getElementById('plan-price-' + key).value, 10);
+    const item_limit = parseInt(document.getElementById('plan-limit-' + key).value, 10);
+    const features = document.getElementById('plan-features-' + key).value.split('\n').map(s => s.trim()).filter(Boolean);
+    if (Number.isNaN(price) || Number.isNaN(item_limit)) { showToast('Enter valid numbers'); return; }
+    try {
+        await API.put('/admin/subscription-plans/' + key, { price, item_limit, features });
+        showToast(key + ' plan saved');
+    } catch(e) { showToast(e.detail || 'Save failed'); }
+}
+
+async function sendBroadcast() {
+    const title = document.getElementById('bc-title').value.trim();
+    const body = document.getElementById('bc-body').value.trim();
+    const target = document.getElementById('bc-target').value;
+    if (!title || !body) { showToast('Title and message are required'); return; }
+    if (!confirm(`Send this notification to ${target === 'all' ? 'EVERYONE' : target}?`)) return;
+
+    const btn = document.getElementById('bc-send-btn');
+    btn.disabled = true; btn.textContent = 'Sending...';
+    try {
+        const r = await API.post('/admin/broadcast-push', { title, body, target });
+        document.getElementById('bc-result').innerHTML = `<div style="background:#e8f5e9;color:#1b5e20;padding:10px;border-radius:8px;">✅ Delivered to ${r.sent} device(s) across ${r.recipients} user(s)${r.message ? ' — ' + r.message : ''}</div>`;
+        document.getElementById('bc-title').value = '';
+        document.getElementById('bc-body').value = '';
+    } catch(e) {
+        document.getElementById('bc-result').innerHTML = `<div style="background:#ffebee;color:#b71c1c;padding:10px;border-radius:8px;">❌ ${e.detail || 'Failed to send'}</div>`;
+    } finally {
+        btn.disabled = false; btn.textContent = 'Send Notification';
+    }
+}
+
+async function loadTickets(status = null, btn = null) {
+    if (btn) { document.querySelectorAll('#section-support .filter-chip').forEach(c => c.classList.remove('active')); btn.classList.add('active'); }
+    try {
+        const url = '/admin/support-tickets' + (status ? '?status=' + status : '');
+        const data = await API.get(url);
+        const tickets = data.tickets || [];
+        if (!tickets.length) { document.getElementById('support-list').innerHTML = '<div class="empty-state"><h3>No tickets</h3><p>Customer & partner tickets will appear here.</p></div>'; return; }
+        const statusBadge = { open: 'badge-warning', in_progress: 'badge-status', closed: 'badge-success' };
+        const statusLabel = { open: 'Open', in_progress: 'In Progress', closed: 'Closed' };
+        document.getElementById('support-list').innerHTML = tickets.map(t => `
+            <div class="ticket-row" onclick='openTicket(${JSON.stringify(t).replace(/'/g, "&apos;")})'>
+                <div style="flex:1;min-width:0;">
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px;">
+                        <span class="badge ${statusBadge[t.status] || 'badge-warning'}">${statusLabel[t.status] || t.status}</span>
+                        <span style="font-weight:700;">${t.subject}</span>
+                        <span style="font-size:11px;color:var(--text-light);">· ${t.user_role || 'user'}</span>
+                    </div>
+                    <div style="font-size:13px;color:var(--text-light);margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${t.message}</div>
+                    <div style="font-size:11px;color:var(--text-light);">${t.user_name || 'Unknown'} · ${t.user_contact || ''} · ${timeAgo(t.created_at)}</div>
+                </div>
+                <div style="font-size:18px;color:var(--text-light);">→</div>
+            </div>
+        `).join('');
+    } catch(e) { document.getElementById('support-list').innerHTML = '<div class="empty-state"><h3>Failed to load</h3></div>'; }
+}
+
+function openTicket(t) {
+    currentTicket = t;
+    document.getElementById('tm-subject').textContent = t.subject;
+    document.getElementById('tm-meta').textContent = `${t.user_name || 'Unknown'} (${t.user_role || 'user'}) · ${t.user_contact || ''} · ${timeAgo(t.created_at)}`;
+    document.getElementById('tm-message').textContent = t.message;
+    document.getElementById('tm-status').value = t.status;
+    document.getElementById('tm-response').value = t.admin_response || '';
+    document.getElementById('ticket-modal').style.display = 'flex';
+}
+
+function closeTicketModal() {
+    document.getElementById('ticket-modal').style.display = 'none';
+    currentTicket = null;
+}
+
+async function saveTicket() {
+    if (!currentTicket) return;
+    const status = document.getElementById('tm-status').value;
+    const admin_response = document.getElementById('tm-response').value.trim();
+    const btn = document.getElementById('tm-save-btn');
+    btn.disabled = true; btn.textContent = 'Saving...';
+    try {
+        await API.patch('/admin/support-tickets/' + currentTicket.id, { status, admin_response });
+        showToast('Ticket updated');
+        closeTicketModal();
+        loadTickets();
+    } catch(e) { showToast(e.detail || 'Failed'); }
+    finally { btn.disabled = false; btn.textContent = 'Save Update'; }
+}
+
+function logout() { API.clearAuth(); NotificationManager.destroy(); location.href = '/admin-panel/login'; }
+
+init();
+</script>
+{% endblock %}

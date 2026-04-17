@@ -1,0 +1,418 @@
+{% extends "shared/base.html" %}
+{% block title %}My Profile - ChittoorEats{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+.profile-header { background: linear-gradient(135deg, #FC8019, #E23744); border-radius: 0 0 24px 24px; padding: 32px 20px 28px; text-align: center; color: white; margin: -16px -16px 20px; }
+.profile-avatar { width: 80px; height: 80px; border-radius: 50%; background: rgba(255,255,255,0.2); display: flex; align-items: center; justify-content: center; margin: 0 auto 12px; font-size: 36px; font-weight: 800; border: 3px solid rgba(255,255,255,0.4); overflow: hidden; }
+.profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.profile-name { font-size: 20px; font-weight: 800; }
+.profile-phone { font-size: 13px; opacity: 0.85; margin-top: 4px; }
+.section-title { font-size: 16px; font-weight: 700; color: #1a1a2e; margin: 20px 0 12px; display: flex; align-items: center; gap: 8px; }
+.address-card { background: white; border-radius: 14px; padding: 14px 16px; margin-bottom: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); display: flex; align-items: flex-start; gap: 12px; }
+.address-icon { width: 36px; height: 36px; border-radius: 10px; background: #FFF3E0; display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
+.address-label { font-weight: 700; font-size: 13px; color: #FC8019; text-transform: uppercase; letter-spacing: 0.5px; }
+.address-text { font-size: 13px; color: #444; margin-top: 2px; line-height: 1.4; }
+.address-actions { display: flex; gap: 8px; margin-top: 6px; }
+.address-actions button { font-size: 11px; color: #666; padding: 2px 8px; border-radius: 6px; border: 1px solid #e0e0e0; background: white; cursor: pointer; }
+.address-actions button:hover { background: #f5f5f5; }
+.address-actions button.delete-btn:hover { color: #e74c3c; border-color: #e74c3c; }
+.default-badge { font-size: 10px; background: #E8F8EF; color: #27ae60; padding: 2px 8px; border-radius: 10px; font-weight: 600; }
+.menu-item { display: flex; align-items: center; gap: 14px; padding: 14px 16px; background: white; border-radius: 14px; margin-bottom: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); cursor: pointer; transition: transform 0.15s; }
+.menu-item:active { transform: scale(0.98); }
+.menu-icon { width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+.menu-label { font-weight: 600; font-size: 14px; color: #1a1a2e; }
+.menu-sub { font-size: 12px; color: #999; }
+.menu-arrow { margin-left: auto; color: #ccc; }
+#map-picker-modal { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 1000; background: white; }
+#map-picker { height: calc(100% - 130px); width: 100%; }
+.map-picker-header { display: flex; align-items: center; gap: 12px; padding: 16px; background: white; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+.map-picker-footer { padding: 16px; background: white; box-shadow: 0 -2px 8px rgba(0,0,0,0.08); }
+.map-crosshair { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -100%); z-index: 500; font-size: 32px; pointer-events: none; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3)); }
+#add-address-modal { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 900; background: rgba(0,0,0,0.5); }
+.address-form-container { position: absolute; bottom: 0; left: 0; right: 0; background: white; border-radius: 20px 20px 0 0; padding: 24px; max-height: 85vh; overflow-y: auto; }
+</style>
+{% endblock %}
+{% block body %}
+<div class="container" style="padding-bottom: 30px;">
+    <div class="profile-header">
+        <a href="/" style="position: absolute; left: 16px; top: 32px; color: white;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+        </a>
+        <div class="profile-avatar" id="profile-avatar"></div>
+        <div class="profile-name" id="profile-name"></div>
+        <div class="profile-phone" id="profile-phone"></div>
+    </div>
+
+    <div class="section-title">📍 Saved Addresses</div>
+    <div id="addresses-list"></div>
+    <button class="btn btn-primary" style="width:100%;margin-top:8px;" onclick="showAddAddressModal()">+ Add New Address</button>
+
+    <div class="section-title" style="margin-top:24px;">Quick Links</div>
+    <a href="/my-orders" class="menu-item">
+        <div class="menu-icon" style="background:#FFF3E0;">📦</div>
+        <div><div class="menu-label">My Orders</div><div class="menu-sub">View order history</div></div>
+        <div class="menu-arrow">›</div>
+    </a>
+    <a href="/" class="menu-item">
+        <div class="menu-icon" style="background:#E8F8EF;">🍽️</div>
+        <div><div class="menu-label">Browse Restaurants</div><div class="menu-sub">Find food near you</div></div>
+        <div class="menu-arrow">›</div>
+    </a>
+    <div class="menu-item" onclick="editProfile()">
+        <div class="menu-icon" style="background:#EDE7F6;">✏️</div>
+        <div><div class="menu-label">Edit Profile</div><div class="menu-sub">Update name and email</div></div>
+        <div class="menu-arrow">›</div>
+    </div>
+    <div class="menu-item" id="push-notif-row" onclick="enablePushNotifications()" style="cursor:pointer;">
+        <div class="menu-icon" style="background:#E3F2FD;">🔔</div>
+        <div style="flex:1;">
+            <div class="menu-label">Push Notifications</div>
+            <div class="menu-sub" id="push-status-text">Checking status…</div>
+        </div>
+        <div id="push-toggle" style="font-size:13px;font-weight:600;color:#E23744;">Enable</div>
+    </div>
+    <div class="menu-item" style="margin-top: 16px;" onclick="doLogout()">
+        <div class="menu-icon" style="background:#FDEAEA;">🚪</div>
+        <div><div class="menu-label" style="color:#e74c3c;">Logout</div><div class="menu-sub">Sign out of your account</div></div>
+        <div class="menu-arrow">›</div>
+    </div>
+</div>
+
+<div id="add-address-modal">
+    <div class="address-form-container">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+            <h3 style="font-weight:800;font-size:18px;">Add Address</h3>
+            <button onclick="closeAddressModal()" style="font-size:24px;color:#999;">×</button>
+        </div>
+        <input type="hidden" id="edit-address-id">
+        <div class="input-group"><label>Label</label><select id="addr-label"><option value="Home">Home</option><option value="Work">Work</option><option value="Other">Other</option></select></div>
+        <div class="input-group"><label>Address Line</label><input type="text" id="addr-line" placeholder="House no, Street, Area"></div>
+        <div class="input-group"><label>Landmark</label><input type="text" id="addr-landmark" placeholder="Near..."></div>
+        <div class="input-group" style="display:flex;gap:12px;">
+            <div style="flex:1;"><label>City</label><input type="text" id="addr-city" value="Chittoor"></div>
+            <div style="flex:1;"><label>Pincode</label><input type="text" id="addr-pincode" placeholder="517001"></div>
+        </div>
+        <div style="display:flex;gap:8px;margin:12px 0;">
+            <input type="hidden" id="addr-lat">
+            <input type="hidden" id="addr-lng">
+            <button class="btn" style="flex:1;border:2px solid #2D7BF6;color:#2D7BF6;font-weight:600;" onclick="openMapPicker()">📍 Select on Map</button>
+            <div id="map-status" style="display:flex;align-items:center;gap:4px;font-size:12px;color:#27ae60;"></div>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;margin:8px 0;font-size:13px;"><input type="checkbox" id="addr-default"> Set as default address</label>
+        <button class="btn btn-primary" style="width:100%;margin-top:12px;" onclick="saveAddress()">Save Address</button>
+    </div>
+</div>
+
+<div id="map-picker-modal">
+    <div class="map-picker-header">
+        <button onclick="closeMapPicker()" style="font-size:20px;">←</button>
+        <div style="font-weight:700;">Select Location</div>
+    </div>
+    <div style="position:relative;">
+        <div id="map-picker"></div>
+        <div class="map-crosshair">📍</div>
+    </div>
+    <div class="map-picker-footer">
+        <div id="picked-address" style="font-size:13px;color:#666;margin-bottom:8px;min-height:20px;">Move the map to select location</div>
+        <button class="btn btn-primary" style="width:100%;" onclick="confirmMapLocation()">Confirm Location</button>
+    </div>
+</div>
+
+<div id="edit-profile-modal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:900;background:rgba(0,0,0,0.5);">
+    <div class="address-form-container">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+            <h3 style="font-weight:800;font-size:18px;">Edit Profile</h3>
+            <button onclick="document.getElementById('edit-profile-modal').style.display='none'" style="font-size:24px;color:#999;">×</button>
+        </div>
+        <div class="input-group"><label>Name</label><input type="text" id="edit-name"></div>
+        <div class="input-group"><label>Email</label><input type="email" id="edit-email"></div>
+        <button class="btn btn-primary" style="width:100%;margin-top:12px;" onclick="saveProfile()">Save Changes</button>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+let profileData = null;
+let pickerMap = null;
+let pickedLat = null, pickedLng = null;
+
+async function init() {
+    if (!API.isLoggedIn()) { location.href = '/login'; return; }
+    try {
+        profileData = await API.get('/customer/profile');
+        document.getElementById('profile-name').textContent = profileData.name || 'Customer';
+        document.getElementById('profile-phone').textContent = profileData.phone || '';
+        const avatar = document.getElementById('profile-avatar');
+        if (profileData.profile_photo) {
+            avatar.innerHTML = `<img src="${profileData.profile_photo}">`;
+        } else {
+            avatar.textContent = (profileData.name || 'C')[0].toUpperCase();
+        }
+        renderAddresses(profileData.addresses || []);
+    } catch (e) { showToast('Failed to load profile'); }
+}
+
+function renderAddresses(addresses) {
+    const container = document.getElementById('addresses-list');
+    if (addresses.length === 0) {
+        container.innerHTML = '<div style="text-align:center;padding:20px;color:#999;font-size:13px;">No saved addresses yet</div>';
+        return;
+    }
+    const icons = { Home: '🏠', Work: '🏢', Other: '📍' };
+    container.innerHTML = addresses.map(a => `
+        <div class="address-card">
+            <div class="address-icon">${icons[a.label] || '📍'}</div>
+            <div style="flex:1;">
+                <div style="display:flex;align-items:center;gap:6px;">
+                    <span class="address-label">${a.label}</span>
+                    ${a.is_default ? '<span class="default-badge">DEFAULT</span>' : ''}
+                </div>
+                <div class="address-text">${a.address_line}${a.landmark ? ', ' + a.landmark : ''}, ${a.city} ${a.pincode || ''}</div>
+                <div class="address-actions">
+                    <button onclick="editAddress('${a.id}')">Edit</button>
+                    <button class="delete-btn" onclick="deleteAddress('${a.id}')">Delete</button>
+                </div>
+            </div>
+        </div>
+    `).join('');
+}
+
+function showAddAddressModal(addr) {
+    document.getElementById('edit-address-id').value = addr ? addr.id : '';
+    document.getElementById('addr-label').value = addr ? addr.label : 'Home';
+    document.getElementById('addr-line').value = addr ? addr.address_line : '';
+    document.getElementById('addr-landmark').value = addr ? (addr.landmark || '') : '';
+    document.getElementById('addr-city').value = addr ? addr.city : 'Chittoor';
+    document.getElementById('addr-pincode').value = addr ? (addr.pincode || '') : '';
+    document.getElementById('addr-lat').value = addr ? (addr.lat || '') : '';
+    document.getElementById('addr-lng').value = addr ? (addr.lng || '') : '';
+    document.getElementById('addr-default').checked = addr ? addr.is_default : false;
+    document.getElementById('map-status').textContent = (addr && addr.lat) ? '✓ Location set' : '';
+    document.getElementById('add-address-modal').style.display = 'block';
+}
+
+function closeAddressModal() {
+    document.getElementById('add-address-modal').style.display = 'none';
+}
+
+function editAddress(id) {
+    const addr = (profileData.addresses || []).find(a => a.id === id);
+    if (addr) showAddAddressModal(addr);
+}
+
+async function deleteAddress(id) {
+    if (!confirm('Delete this address?')) return;
+    try {
+        await API.delete('/customer/addresses/' + id);
+        showToast('Address deleted');
+        profileData = await API.get('/customer/profile');
+        renderAddresses(profileData.addresses || []);
+    } catch (e) { showToast('Failed to delete'); }
+}
+
+async function saveAddress() {
+    const editId = document.getElementById('edit-address-id').value;
+    const data = {
+        label: document.getElementById('addr-label').value,
+        address_line: document.getElementById('addr-line').value.trim(),
+        landmark: document.getElementById('addr-landmark').value.trim() || null,
+        city: document.getElementById('addr-city').value.trim(),
+        pincode: document.getElementById('addr-pincode').value.trim() || null,
+        lat: parseFloat(document.getElementById('addr-lat').value) || null,
+        lng: parseFloat(document.getElementById('addr-lng').value) || null,
+        is_default: document.getElementById('addr-default').checked
+    };
+    if (!data.address_line) { showToast('Please enter address'); return; }
+    try {
+        if (editId) {
+            await API.put('/customer/addresses/' + editId, data);
+        } else {
+            await API.post('/customer/addresses', data);
+        }
+        showToast(editId ? 'Address updated' : 'Address added');
+        closeAddressModal();
+        profileData = await API.get('/customer/profile');
+        renderAddresses(profileData.addresses || []);
+    } catch (e) { showToast(e.detail || 'Failed'); }
+}
+
+function openMapPicker() {
+    document.getElementById('map-picker-modal').style.display = 'block';
+    setTimeout(() => {
+        const existingLat = parseFloat(document.getElementById('addr-lat').value) || 13.2172;
+        const existingLng = parseFloat(document.getElementById('addr-lng').value) || 79.1003;
+        if (!pickerMap) {
+            pickerMap = L.map('map-picker', { zoomControl: true }).setView([existingLat, existingLng], 16);
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { attribution: '' }).addTo(pickerMap);
+            pickerMap.on('moveend', () => {
+                const center = pickerMap.getCenter();
+                pickedLat = center.lat;
+                pickedLng = center.lng;
+                document.getElementById('picked-address').textContent = `${pickedLat.toFixed(6)}, ${pickedLng.toFixed(6)}`;
+            });
+        } else {
+            pickerMap.setView([existingLat, existingLng], 16);
+        }
+        pickerMap.invalidateSize();
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition((pos) => {
+                if (!parseFloat(document.getElementById('addr-lat').value)) {
+                    pickerMap.setView([pos.coords.latitude, pos.coords.longitude], 16);
+                }
+            }, () => {});
+        }
+    }, 200);
+}
+
+function closeMapPicker() {
+    document.getElementById('map-picker-modal').style.display = 'none';
+}
+
+function confirmMapLocation() {
+    if (pickedLat) {
+        document.getElementById('addr-lat').value = pickedLat;
+        document.getElementById('addr-lng').value = pickedLng;
+        document.getElementById('map-status').innerHTML = '<span style="color:#27ae60;">✓ Location set</span>';
+    }
+    closeMapPicker();
+}
+
+function editProfile() {
+    document.getElementById('edit-name').value = profileData.name || '';
+    document.getElementById('edit-email').value = profileData.email || '';
+    document.getElementById('edit-profile-modal').style.display = 'block';
+}
+
+async function saveProfile() {
+    try {
+        await API.put('/customer/profile', {
+            name: document.getElementById('edit-name').value.trim(),
+            email: document.getElementById('edit-email').value.trim()
+        });
+        showToast('Profile updated');
+        document.getElementById('edit-profile-modal').style.display = 'none';
+        profileData = await API.get('/customer/profile');
+        document.getElementById('profile-name').textContent = profileData.name;
+    } catch (e) { showToast(e.detail || 'Failed'); }
+}
+
+function doLogout() {
+    if (confirm('Log out of ChittoorEats?')) {
+        API.clearAuth();
+        location.href = '/login';
+    }
+}
+
+async function checkPushStatus() {
+    const statusEl = document.getElementById('push-status-text');
+    const toggleEl = document.getElementById('push-toggle');
+    if (!('Notification' in window)) {
+        statusEl.textContent = 'Not supported on this device';
+        toggleEl.style.display = 'none';
+        return;
+    }
+    const perm = Notification.permission;
+    if (perm === 'denied') {
+        statusEl.textContent = 'Blocked — enable in browser/phone settings';
+        toggleEl.textContent = 'Blocked';
+        toggleEl.style.color = '#999';
+        document.getElementById('push-notif-row').style.cursor = 'default';
+    } else if (perm === 'granted') {
+        statusEl.textContent = 'Enabled — checking if token is saved…';
+        toggleEl.textContent = '✓ On';
+        toggleEl.style.color = '#27ae60';
+        document.getElementById('push-notif-row').onclick = null;
+        try {
+            const res = await API.get('/notifications/push-status');
+            if (res.has_token) {
+                statusEl.textContent = 'Enabled — tap to send a test notification';
+                toggleEl.textContent = '✓ On';
+                toggleEl.style.color = '#27ae60';
+                document.getElementById('push-notif-row').onclick = sendTestPush;
+                document.getElementById('push-notif-row').style.cursor = 'pointer';
+            } else {
+                statusEl.textContent = 'Permission granted but token not saved. Tap to retry.';
+                toggleEl.textContent = 'Retry';
+                toggleEl.style.color = '#E23744';
+                document.getElementById('push-notif-row').onclick = enablePushNotifications;
+            }
+        } catch(e) {
+            statusEl.textContent = 'Enabled';
+        }
+    } else {
+        statusEl.textContent = 'Tap to enable push notifications';
+        toggleEl.textContent = 'Enable';
+        toggleEl.style.color = '#E23744';
+    }
+}
+
+async function enablePushNotifications() {
+    const statusEl = document.getElementById('push-status-text');
+    const toggleEl = document.getElementById('push-toggle');
+
+    if (!('serviceWorker' in navigator) || !('Notification' in window)) {
+        statusEl.textContent = 'Not supported on this browser';
+        return;
+    }
+
+    if (Notification.permission === 'denied') {
+        statusEl.textContent = 'Blocked — go to phone Settings → App → Notifications to allow';
+        return;
+    }
+
+    statusEl.textContent = 'Requesting permission…';
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') {
+        statusEl.textContent = 'Permission denied. Enable notifications in device settings.';
+        return;
+    }
+
+    statusEl.textContent = 'Getting push token…';
+    try {
+        const config = await fetch('/api/auth/firebase-config').then(r => r.json());
+        if (!config.apiKey) throw new Error('Firebase config missing');
+
+        if (!firebase.apps.length) firebase.initializeApp(config);
+        const messaging = firebase.messaging();
+        const swReg = await navigator.serviceWorker.ready;
+
+        const tokenOpts = { serviceWorkerRegistration: swReg };
+        if (config.vapidKey) tokenOpts.vapidKey = config.vapidKey;
+
+        const fcmToken = await messaging.getToken(tokenOpts);
+        if (!fcmToken) throw new Error('No token returned — check Firebase Cloud Messaging is enabled');
+
+        await API.post('/notifications/register-fcm', { fcm_token: fcmToken });
+        statusEl.textContent = 'Enabled — you will get push notifications';
+        toggleEl.textContent = '✓ On';
+        toggleEl.style.color = '#27ae60';
+        document.getElementById('push-notif-row').onclick = null;
+        showToast('Push notifications enabled!');
+    } catch(e) {
+        const msg = e.message || String(e);
+        statusEl.textContent = 'Failed: ' + msg;
+        toggleEl.textContent = 'Retry';
+        console.error('[FCM enable]', e);
+    }
+}
+
+async function sendTestPush() {
+    const statusEl = document.getElementById('push-status-text');
+    const prev = statusEl.textContent;
+    statusEl.textContent = 'Sending test…';
+    try {
+        await API.post('/notifications/test-push', {});
+        statusEl.textContent = 'Test sent! You should see a notification shortly.';
+        setTimeout(() => { statusEl.textContent = 'Enabled — tap to send a test notification'; }, 4000);
+    } catch(e) {
+        statusEl.textContent = 'Failed: ' + (e.detail || e.message || 'unknown error');
+        setTimeout(() => { statusEl.textContent = prev; }, 5000);
+    }
+}
+
+init();
+checkPushStatus();
+</script>
+{% endblock %}

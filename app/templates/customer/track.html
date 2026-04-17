@@ -1,0 +1,518 @@
+{% extends "shared/base.html" %}
+{% block title %}Track Order - ChittoorEats{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+/* ── Map ──────────────────────────────────────────── */
+#map-container {
+    position: relative; height: 340px; border-radius: 20px;
+    overflow: hidden; margin-bottom: 16px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.16);
+}
+#map { height: 100%; width: 100%; z-index: 1; }
+
+.map-overlay {
+    position: absolute; bottom: 0; left: 0; right: 0; z-index: 10;
+    padding: 12px; display: flex; justify-content: space-between;
+    align-items: flex-end; pointer-events: none;
+    background: linear-gradient(transparent, rgba(0,0,0,0.08));
+}
+.eta-pill {
+    pointer-events: auto;
+    background: white; border-radius: 16px;
+    padding: 12px 18px; box-shadow: 0 4px 20px rgba(0,0,0,0.18);
+    display: flex; align-items: center; gap: 12px;
+}
+.eta-pill .mins { font-size: 28px; font-weight: 900; color: #1a1a2e; line-height: 1; }
+.eta-pill .mins-unit { font-size: 11px; color: #666; font-weight: 700; line-height: 1.2; }
+.eta-pill .dist-line { font-size: 12px; color: #999; margin-top: 2px; }
+.eta-pill .sep { width: 1px; height: 36px; background: #eee; }
+
+.map-btn {
+    pointer-events: auto; background: white;
+    width: 42px; height: 42px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.15); cursor: pointer; border: none;
+    margin-left: 8px;
+}
+
+/* ── Live badge ───────────────────────────────────── */
+.live-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 12px; background: #E8F8EF; color: #27ae60;
+    border-radius: 20px; font-size: 11px; font-weight: 700;
+}
+.live-badge::before {
+    content: ''; width: 8px; height: 8px; border-radius: 50%;
+    background: #27ae60; animation: livePulse 1.5s ease-in-out infinite;
+}
+@keyframes livePulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.3;transform:scale(.8)} }
+
+/* ── Expected time bar ───────────────────────────── */
+.expected-bar {
+    background: linear-gradient(135deg,#E23744,#FC8019);
+    color: white; border-radius: 14px; padding: 14px 18px;
+    margin-bottom: 14px; display: flex; justify-content: space-between;
+    align-items: center; box-shadow: 0 4px 16px rgba(226,55,68,0.25);
+}
+.expected-bar .label { font-size: 12px; opacity: 0.9; }
+.expected-bar .value { font-size: 22px; font-weight: 900; }
+.expected-bar .sub   { font-size: 11px; opacity: 0.85; margin-top: 2px; }
+
+/* ── Status card ─────────────────────────────────── */
+.status-card { background: white; border-radius: 18px; padding: 18px; margin-bottom: 14px; box-shadow: 0 2px 12px rgba(0,0,0,0.06); }
+.status-icon-wrap { width: 58px; height: 58px; border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: 28px; flex-shrink: 0; }
+.status-title { font-size: 18px; font-weight: 800; color: #1a1a2e; margin-bottom: 2px; }
+.status-sub { font-size: 13px; color: #666; }
+
+.progress-track { height: 5px; background: #f0f0f0; border-radius: 5px; margin: 18px 0; overflow: hidden; }
+.progress-fill { height: 100%; border-radius: 5px; background: linear-gradient(90deg,#FC8019,#E23744); transition: width 1.2s cubic-bezier(.4,0,.2,1); }
+
+.steps { display: flex; justify-content: space-between; margin-top: 4px; }
+.step { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 1; }
+.step-dot { width: 34px; height: 34px; border-radius: 50%; background: #f0f0f0; display: flex; align-items: center; justify-content: center; font-size: 15px; transition: all 0.5s; }
+.step-dot.done  { background: #27ae60; color: white; }
+.step-dot.active { background: linear-gradient(135deg,#FC8019,#E23744); color: white; box-shadow: 0 0 0 5px rgba(252,128,25,0.18); animation: stepPulse 2s ease-in-out infinite; }
+@keyframes stepPulse { 0%,100%{box-shadow:0 0 0 5px rgba(252,128,25,0.18)} 50%{box-shadow:0 0 0 10px rgba(252,128,25,0)} }
+.step-label { font-size: 9px; color: #aaa; font-weight: 700; text-align: center; letter-spacing: 0.3px; text-transform: uppercase; }
+.step-label.active { color: #FC8019; }
+.step-label.done   { color: #27ae60; }
+
+/* ── Preparing dots ──────────────────────────────── */
+.cook-dots { display: flex; gap: 5px; margin-top: 8px; }
+.cook-dots span { width: 8px; height: 8px; border-radius: 50%; background: #FC8019; animation: cookDot 1.4s ease-in-out infinite; }
+.cook-dots span:nth-child(2) { animation-delay: .2s; }
+.cook-dots span:nth-child(3) { animation-delay: .4s; }
+@keyframes cookDot { 0%,80%,100%{transform:scale(.6);opacity:.4} 40%{transform:scale(1.2);opacity:1} }
+
+/* ── Partner card ────────────────────────────────── */
+.partner-card { background: white; border-radius: 18px; padding: 16px; margin-bottom: 14px; box-shadow: 0 2px 12px rgba(0,0,0,0.06); display: flex; align-items: center; gap: 14px; }
+.partner-av { width: 52px; height: 52px; border-radius: 50%; background: linear-gradient(135deg,#FC8019,#E23744); display: flex; align-items: center; justify-content: center; font-weight: 800; color: white; font-size: 20px; overflow: hidden; flex-shrink: 0; }
+.partner-av img { width: 100%; height: 100%; object-fit: cover; }
+.partner-name { font-weight: 700; font-size: 15px; color: #1a1a2e; }
+.partner-vehicle { font-size: 12px; color: #888; margin-top: 2px; }
+.partner-star { font-size: 12px; color: #FC8019; font-weight: 700; margin-top: 4px; }
+.call-btn { width: 44px; height: 44px; border-radius: 50%; background: #27ae60; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 2px 8px rgba(39,174,96,0.3); }
+.call-btn svg { width: 20px; height: 20px; fill: white; }
+
+/* ── Detail cards ────────────────────────────────── */
+.detail-card { background: white; border-radius: 18px; padding: 16px; margin-bottom: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.06); }
+.detail-card h3 { font-size: 15px; font-weight: 700; color: #1a1a2e; margin-bottom: 12px; }
+.item-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #f5f5f5; }
+.item-row:last-child { border-bottom: none; }
+
+/* ── Delivered / Cancelled ───────────────────────── */
+.delivered-banner { background: linear-gradient(135deg,#27ae60,#2ecc71); color: white; padding: 28px; border-radius: 18px; margin-bottom: 14px; text-align: center; }
+.delivered-banner .check { width: 68px; height: 68px; border-radius: 50%; background: rgba(255,255,255,0.2); display: inline-flex; align-items: center; justify-content: center; margin-bottom: 12px; animation: pop .6s cubic-bezier(.68,-.55,.265,1.55); }
+@keyframes pop { 0%{transform:scale(0)} 100%{transform:scale(1)} }
+.cancelled-banner { background: linear-gradient(135deg,#e74c3c,#c0392b); color: white; padding: 28px; border-radius: 18px; margin-bottom: 14px; text-align: center; }
+
+/* ── Rating ──────────────────────────────────────── */
+.star-row { display: flex; gap: 6px; }
+.star-row button { font-size: 34px; color: #ddd; transition: all .2s; cursor: pointer; background: none; border: none; padding: 4px; }
+.star-row button.on { color: #FC8019; transform: scale(1.12); }
+
+.invoice-link { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 14px; background: #f8f9fa; border-radius: 12px; font-weight: 600; color: #1a1a2e; font-size: 14px; border: 1px solid #e9ecef; transition: all .2s; margin-bottom: 12px; }
+.invoice-link:hover { background: #e9ecef; }
+
+.leaflet-div-icon { background: none !important; border: none !important; }
+</style>
+{% endblock %}
+
+{% block body %}
+<div class="container" style="padding-bottom:30px;">
+    <header class="header">
+        <a href="/my-orders" style="display:flex;align-items:center;gap:8px;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+            <span style="font-weight:600;">Track Order</span>
+        </a>
+        <span class="live-badge" id="live-badge" style="display:none;">LIVE</span>
+    </header>
+    <div id="order-content" style="margin-top:16px;">
+        <div class="loading"><div class="spinner"></div></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const orderId = '{{ order_id }}';
+
+const STATUS_FLOW  = ['placed','accepted','preparing','partner_assigned','partner_reached','picked_up','on_the_way','delivered'];
+const STATUS_LABEL = { placed:'Order Placed', accepted:'Confirmed', preparing:'Preparing', partner_assigned:'Partner Assigned', partner_reached:'Partner at Store', picked_up:'Picked Up', on_the_way:'On the Way', delivered:'Delivered', cancelled:'Cancelled' };
+const STATUS_ICON  = { placed:'📋', accepted:'✅', preparing:'🍳', partner_assigned:'🏍️', partner_reached:'📍', picked_up:'📦', on_the_way:'🚀', delivered:'🎉', cancelled:'❌' };
+const STATUS_SUB   = { placed:'Waiting for restaurant to accept', accepted:'Restaurant confirmed your order!', preparing:'Your food is being crafted with care', partner_assigned:'Delivery partner heading to restaurant', partner_reached:'Partner arrived — picking up your order', picked_up:'Your order has been picked up!', on_the_way:'Your delivery partner is heading to you', delivered:'Delivered — enjoy your meal!', cancelled:'This order has been cancelled' };
+const STEP_SHORT   = { placed:'Placed', accepted:'Confirmed', preparing:'Preparing', picked_up:'Picked Up', on_the_way:'On Way', delivered:'Delivered' };
+
+/* ── State ───────────────────────────────────────── */
+let map = null, partnerMarker = null, restMarker = null, custMarker = null;
+let routeLayer = null, partnerRouteLayer = null;
+let lastOrder = null, lastETA = null;
+let countdownInterval = null;
+let etaFetchTimeout = null;
+let eventSource = null;
+let animFrame = null;
+
+/* ── Geo helpers ─────────────────────────────────── */
+function haversine(lat1,lng1,lat2,lng2){
+    const R=6371,dLat=(lat2-lat1)*Math.PI/180,dLng=(lng2-lng1)*Math.PI/180;
+    const a=Math.sin(dLat/2)**2+Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)**2;
+    return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+
+/* ── Map ─────────────────────────────────────────── */
+function initMap(centerLat, centerLng) {
+    if (map) return;
+    const el = document.getElementById('map');
+    if (!el) return;
+    map = L.map('map', { zoomControl: false, attributionControl: false })
+           .setView([centerLat, centerLng], 14);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png').addTo(map);
+    L.control.zoom({ position: 'topright' }).addTo(map);
+}
+
+function mkIcon(emoji, color, sz) {
+    return L.divIcon({
+        className: 'leaflet-div-icon',
+        html: `<div style="background:${color};width:${sz}px;height:${sz}px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:${sz*0.46}px;box-shadow:0 4px 14px rgba(0,0,0,0.28);border:3px solid white;">${emoji}</div>`,
+        iconSize:[sz,sz], iconAnchor:[sz/2,sz/2]
+    });
+}
+
+function animateMarker(marker, toLat, toLng, ms) {
+    if (animFrame) cancelAnimationFrame(animFrame);
+    const from = marker.getLatLng();
+    const t0 = Date.now();
+    function step() {
+        const p = Math.min((Date.now()-t0)/ms, 1);
+        const e = p<.5 ? 2*p*p : -1+(4-2*p)*p;
+        marker.setLatLng([from.lat+(toLat-from.lat)*e, from.lng+(toLng-from.lng)*e]);
+        if (p<1) animFrame = requestAnimationFrame(step);
+    }
+    step();
+}
+
+/* ── OSRM road routing ───────────────────────────── */
+async function fetchOSRMRoute(oLat, oLng, dLat, dLng) {
+    try {
+        const url = `https://router.project-osrm.org/route/v1/driving/${oLng},${oLat};${dLng},${dLat}?geometries=geojson&overview=full`;
+        const r = await fetch(url, { signal: AbortSignal.timeout(5000) });
+        const data = await r.json();
+        if (data.code === 'Ok' && data.routes[0]) return data.routes[0].geometry.coordinates.map(([lng,lat]) => [lat,lng]);
+    } catch {}
+    return [[oLat, oLng], [dLat, dLng]]; // straight fallback
+}
+
+async function drawRoute(oLat, oLng, dLat, dLng, layerRef, color, dash) {
+    const coords = await fetchOSRMRoute(oLat, oLng, dLat, dLng);
+    if (layerRef.current && map) map.removeLayer(layerRef.current);
+    layerRef.current = L.polyline(coords, { color, weight: 5, opacity: 0.85, dashArray: dash, lineCap:'round', lineJoin:'round' }).addTo(map);
+}
+
+/* ── ETA countdown ───────────────────────────────── */
+function startCountdown(totalMins) {
+    if (countdownInterval) clearInterval(countdownInterval);
+    let secsLeft = totalMins * 60;
+    function tick() {
+        if (secsLeft <= 0) { clearInterval(countdownInterval); return; }
+        secsLeft--;
+        const m = Math.floor(secsLeft/60);
+        const s = secsLeft%60;
+        const minsEl = document.getElementById('eta-mins');
+        const secEl  = document.getElementById('eta-secs');
+        if (minsEl) minsEl.textContent = m;
+        if (secEl)  secEl.textContent  = String(s).padStart(2,'0');
+    }
+    countdownInterval = setInterval(tick, 1000);
+    tick();
+}
+
+/* ── ETA fetch ───────────────────────────────────── */
+async function fetchAndUpdateETA() {
+    try {
+        const eta = await API.get('/orders/' + orderId + '/eta');
+        lastETA = eta;
+        if (eta.total_mins > 0) startCountdown(eta.total_mins);
+
+        const minsEl = document.getElementById('eta-mins');
+        const distEl = document.getElementById('eta-dist');
+        const arrEl  = document.getElementById('eta-expected');
+        if (minsEl) minsEl.textContent = eta.total_mins;
+        if (distEl && eta.partner_leg_km) distEl.textContent = eta.partner_leg_km + ' km away';
+        if (arrEl && eta.expected_at) arrEl.textContent = eta.expected_at;
+
+        const barEl = document.getElementById('expected-bar');
+        if (barEl && eta.expected_at) {
+            barEl.querySelector('.value').textContent = eta.expected_at;
+            barEl.querySelector('.sub').textContent = eta.label + ' ' + eta.total_mins + ' min · ' + (eta.via_road ? 'Live road data' : 'Estimated');
+        }
+    } catch {}
+    etaFetchTimeout = setTimeout(fetchAndUpdateETA, 30000);
+}
+
+/* ── Map update ──────────────────────────────────── */
+const restRouteRef   = { current: null };
+const partnerRouteRef = { current: null };
+
+async function updateMapMarkers(order) {
+    if (!map) return;
+    const bounds = [];
+    const restLat = parseFloat(order.restaurant?.lat) || 13.2172;
+    const restLng = parseFloat(order.restaurant?.lng) || 79.1003;
+    const addr = order.delivery_address || {};
+    const custLat = parseFloat(addr.lat) || 13.2200;
+    const custLng = parseFloat(addr.lng) || 79.1050;
+
+    // Restaurant marker
+    if (!restMarker) {
+        restMarker = L.marker([restLat,restLng], { icon: mkIcon('🍽️','#E23744',40) }).addTo(map);
+        restMarker.bindPopup(`<b>${order.restaurant?.name || 'Restaurant'}</b><br><small>Pick-up point</small>`);
+    }
+    bounds.push([restLat, restLng]);
+
+    // Customer marker
+    if (!custMarker) {
+        custMarker = L.marker([custLat,custLng], { icon: mkIcon('🏠','#2D7BF6',40) }).addTo(map);
+        custMarker.bindPopup('<b>Your Location</b>');
+    }
+    bounds.push([custLat, custLng]);
+
+    // Restaurant→Customer road route (grey, always visible)
+    if (!restRouteRef.current) {
+        drawRoute(restLat, restLng, custLat, custLng, restRouteRef, '#CBD5E1', '6,10');
+    }
+
+    // Partner marker + live route
+    const p = order.delivery_partner;
+    if (p && p.current_lat && p.current_lng) {
+        const pLat = parseFloat(p.current_lat);
+        const pLng = parseFloat(p.current_lng);
+
+        if (!partnerMarker) {
+            partnerMarker = L.marker([pLat,pLng], { icon: mkIcon('🏍️','#FC8019',46), zIndexOffset:1000 }).addTo(map);
+        } else {
+            animateMarker(partnerMarker, pLat, pLng, 1500);
+        }
+        bounds.push([pLat, pLng]);
+
+        const isPickedUp = ['picked_up','on_the_way'].includes(order.status);
+        const tLat = isPickedUp ? custLat : restLat;
+        const tLng = isPickedUp ? custLng : restLng;
+        drawRoute(pLat, pLng, tLat, tLng, partnerRouteRef, '#FC8019', null);
+    }
+
+    if (bounds.length > 1) map.fitBounds(bounds, { padding:[52,52], maxZoom:16 });
+}
+
+/* ── SSE realtime ────────────────────────────────── */
+function connectSSE() {
+    if (eventSource) eventSource.close();
+    const tok = localStorage.getItem('ce_token') || '';
+    eventSource = new EventSource(`/api/realtime/stream/order/${orderId}?token=${encodeURIComponent(tok)}`);
+
+    eventSource.onmessage = async function(ev) {
+        const data = JSON.parse(ev.data);
+
+        if (data.type === 'status_update') {
+            playNotificationSound();
+            await loadOrder();
+        }
+
+        if (data.type === 'location_update' && map && lastOrder) {
+            const pLat = data.lat, pLng = data.lng;
+
+            if (!partnerMarker) {
+                partnerMarker = L.marker([pLat,pLng], { icon: mkIcon('🏍️','#FC8019',46), zIndexOffset:1000 }).addTo(map);
+            } else {
+                animateMarker(partnerMarker, pLat, pLng, 1500);
+            }
+
+            const addr = lastOrder.delivery_address || {};
+            const custLat = parseFloat(addr.lat) || 13.22;
+            const custLng = parseFloat(addr.lng) || 79.105;
+            const restLat = parseFloat(lastOrder.restaurant?.lat) || 13.2172;
+            const restLng = parseFloat(lastOrder.restaurant?.lng) || 79.1003;
+            const isPickedUp = ['picked_up','on_the_way'].includes(lastOrder.status);
+            const tLat = isPickedUp ? custLat : restLat;
+            const tLng = isPickedUp ? custLng : restLng;
+
+            drawRoute(pLat, pLng, tLat, tLng, partnerRouteRef, '#FC8019', null);
+
+            // Recalculate ETA immediately on new location ping
+            if (etaFetchTimeout) clearTimeout(etaFetchTimeout);
+            await fetchAndUpdateETA();
+        }
+    };
+
+    document.getElementById('live-badge').style.display = 'flex';
+}
+
+/* ── Order load ──────────────────────────────────── */
+async function loadOrder() {
+    try {
+        const o = await API.get('/orders/' + orderId);
+        lastOrder = o;
+        renderOrder(o);
+    } catch {
+        document.getElementById('order-content').innerHTML = '<div class="empty-state"><h3>Order not found</h3><p>Check the order ID or go back to orders</p></div>';
+    }
+}
+
+function progress(status) {
+    const idx = STATUS_FLOW.indexOf(status);
+    if (idx === -1) return 0;
+    return Math.round(idx / (STATUS_FLOW.length - 1) * 100);
+}
+
+/* ── Render ──────────────────────────────────────── */
+function renderOrder(o) {
+    const cancelled  = o.status === 'cancelled';
+    const delivered  = o.status === 'delivered';
+    const active     = !cancelled && !delivered;
+    const hasPartner = !!o.delivery_partner;
+    const showMap    = hasPartner && active;
+    const prog       = progress(o.status);
+    let html = '';
+
+    /* Terminal states */
+    if (cancelled) {
+        html += `<div class="cancelled-banner"><div style="font-size:52px;margin-bottom:10px;">❌</div><div style="font-size:22px;font-weight:800;">Order Cancelled</div><div style="font-size:14px;opacity:.9;margin-top:4px;">This order was cancelled</div></div>`;
+    } else if (delivered) {
+        html += `<div class="delivered-banner"><div class="check"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></div><div style="font-size:22px;font-weight:800;">Delivered!</div><div style="font-size:14px;opacity:.9;margin-top:6px;">Enjoy your meal from ${o.restaurant?.name || 'the restaurant'} 🎉</div></div>`;
+    }
+
+    /* Map */
+    if (showMap) {
+        html += `
+        <div id="map-container">
+            <div id="map"></div>
+            <div class="map-overlay">
+                <div class="eta-pill">
+                    <div>
+                        <div class="mins" id="eta-mins">--</div>
+                        <div class="mins-unit">min</div>
+                    </div>
+                    <div class="sep"></div>
+                    <div>
+                        <div style="font-size:11px;font-weight:700;color:#333;">Arriving</div>
+                        <div class="dist-line" id="eta-dist">Calculating...</div>
+                    </div>
+                </div>
+                <div style="display:flex;gap:6px;">
+                    <button class="map-btn" onclick="recenterMap()" title="Re-center">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+                    </button>
+                </div>
+            </div>
+        </div>`;
+    }
+
+    /* Expected arrival bar */
+    if (active && !['placed','accepted'].includes(o.status)) {
+        html += `<div class="expected-bar" id="expected-bar">
+            <div>
+                <div class="label">Expected Delivery</div>
+                <div class="value" id="eta-expected">Calculating...</div>
+                <div class="sub" id="eta-sub">Getting live road data...</div>
+            </div>
+            <div style="font-size:36px;">🛵</div>
+        </div>`;
+    }
+
+    /* Status card */
+    if (active) {
+        const bgColor = o.status === 'preparing' ? '#FFF3E0' : o.status.includes('partner') || o.status.includes('way') ? '#FFF0E8' : '#F0F7FF';
+        html += `<div class="status-card"><div style="display:flex;align-items:center;gap:14px;margin-bottom:16px;"><div class="status-icon-wrap" style="background:${bgColor};">${STATUS_ICON[o.status]||'📦'}</div><div><div class="status-title">${STATUS_LABEL[o.status]}</div><div class="status-sub">${STATUS_SUB[o.status]||''}</div>${o.status==='preparing'?'<div class="cook-dots"><span></span><span></span><span></span></div>':''}</div></div>`;
+        html += `<div class="progress-track"><div class="progress-fill" style="width:${prog}%"></div></div>`;
+        const displaySteps = ['placed','accepted','preparing','picked_up','on_the_way','delivered'];
+        const curIdx = STATUS_FLOW.indexOf(o.status);
+        html += `<div class="steps">`;
+        displaySteps.forEach(s => {
+            const sIdx = STATUS_FLOW.indexOf(s);
+            const isPartnerStep = ['partner_assigned','partner_reached'].includes(o.status) && s === 'picked_up';
+            const done   = curIdx > sIdx && !isPartnerStep;
+            const active2 = s === o.status || isPartnerStep;
+            html += `<div class="step"><div class="step-dot ${done?'done':active2?'active':''}">${done?'✓':(active2?STATUS_ICON[o.status]:STATUS_ICON[s]||'·')}</div><div class="step-label ${done?'done':active2?'active':''}">${STEP_SHORT[s]}</div></div>`;
+        });
+        html += `</div></div>`;
+    }
+
+    /* Partner card */
+    if (o.delivery_partner) {
+        const p = o.delivery_partner;
+        html += `<div class="partner-card">
+            <div class="partner-av">${p.photo?`<img src="${p.photo}" alt="">`:((p.name||'P')[0])}</div>
+            <div style="flex:1;">
+                <div class="partner-name">${p.name||'Delivery Partner'}</div>
+                <div class="partner-vehicle">${p.vehicle_type||'Bike'}${p.vehicle_number?' · '+p.vehicle_number:''}</div>
+                ${p.rating?`<div class="partner-star">★ ${parseFloat(p.rating).toFixed(1)}</div>`:''}
+            </div>
+            ${p.phone?`<a href="tel:${p.phone}" class="call-btn"><svg viewBox="0 0 24 24"><path d="M20.01 15.38c-1.23 0-2.42-.2-3.53-.56a.977.977 0 00-1.01.24l-1.57 1.97c-2.83-1.35-5.48-3.9-6.89-6.83l1.95-1.66c.27-.28.35-.67.24-1.02-.37-1.11-.56-2.3-.56-3.53 0-.54-.45-.99-.99-.99H4.19C3.65 3 3 3.24 3 3.99 3 13.28 10.73 21 20.01 21c.71 0 .99-.63.99-1.18v-3.45c0-.54-.45-.99-.99-.99z"/></svg></a>`:''}
+        </div>`;
+    }
+
+    /* Order details */
+    html += `<div class="detail-card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><h3 style="margin:0;">Order Details</h3><span style="font-size:12px;color:#999;font-weight:600;">${o.order_number}</span></div>`;
+    html += `<div style="display:flex;align-items:center;gap:8px;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid #f5f5f5;"><span style="font-weight:700;font-size:14px;">${o.restaurant?.name||'Restaurant'}</span></div>`;
+    o.items.forEach(i => {
+        html += `<div class="item-row"><div style="display:flex;align-items:center;gap:8px;"><span class="veg-icon ${i.is_veg?'':'nonveg-icon'}" style="width:14px;height:14px;"></span><span style="font-size:14px;">${i.name} × ${i.quantity}</span></div><span style="font-weight:600;font-size:14px;">${formatPrice(i.subtotal)}</span></div>`;
+    });
+    html += `<div style="padding-top:14px;">
+        <div style="display:flex;justify-content:space-between;padding:4px 0;font-size:14px;color:#666;"><span>Item Total</span><span>${formatPrice(o.food_total)}</span></div>
+        <div style="display:flex;justify-content:space-between;padding:4px 0;font-size:14px;color:#666;"><span>Delivery Fee</span><span>${formatPrice(o.delivery_charge)}</span></div>
+        <div style="display:flex;justify-content:space-between;padding:10px 0 0;font-size:16px;font-weight:800;border-top:2px solid #f5f5f5;margin-top:8px;"><span>Total Paid</span><span style="color:#E23744;">${formatPrice(o.grand_total)}</span></div>
+    </div></div>`;
+
+    /* Address */
+    if (o.delivery_address) {
+        const a = o.delivery_address;
+        html += `<div class="detail-card"><h3>Delivery Address</h3><div style="display:flex;align-items:flex-start;gap:10px;"><div style="width:32px;height:32px;border-radius:8px;background:#F0F7FF;display:flex;align-items:center;justify-content:center;flex-shrink:0;">🏠</div><div><div style="font-weight:600;font-size:14px;">${a.label||'Home'}</div><div style="font-size:13px;color:#666;margin-top:2px;">${a.address_line||''}, ${a.city||'Chittoor'}${a.pincode?' - '+a.pincode:''}</div>${a.landmark?`<div style="font-size:12px;color:#999;margin-top:2px;">Near ${a.landmark}</div>`:''}</div></div></div>`;
+    }
+
+    /* Payment */
+    if (o.payment_method) {
+        html += `<div class="detail-card"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div style="font-size:12px;color:#888;">Payment</div><div style="font-weight:600;font-size:14px;margin-top:2px;">${o.payment_method==='cod'?'Cash on Delivery':o.payment_method.toUpperCase()}</div></div><span class="badge ${o.payment_status==='paid'?'badge-success':'badge-warning'}">${o.payment_status==='paid'?'Paid':'Pending'}</span></div></div>`;
+    }
+
+    /* Post-delivery */
+    if (delivered) {
+        html += `<a href="/api/orders/${orderId}/invoice" target="_blank" class="invoice-link">📄 Download Invoice</a>`;
+        html += `<div class="detail-card" id="rating-section"><h3>Rate your experience</h3><div class="input-group"><label style="font-size:13px;color:#666;">How was the food?</label><div class="star-row" id="rest-stars">${[1,2,3,4,5].map(n=>`<button onclick="setRating(${n})" data-s="${n}">★</button>`).join('')}</div></div><div class="input-group"><label style="font-size:13px;color:#666;">Write a review (optional)</label><textarea id="rev-text" placeholder="Tell us about your experience..." style="border-radius:12px;"></textarea></div><button class="btn btn-primary" onclick="submitRating()" style="border-radius:12px;">Submit Rating</button></div>`;
+    }
+
+    document.getElementById('order-content').innerHTML = html;
+
+    /* Post-render: init map + ETA */
+    if (showMap) {
+        const restLat = parseFloat(o.restaurant?.lat) || 13.2172;
+        const restLng = parseFloat(o.restaurant?.lng) || 79.1003;
+        setTimeout(() => { initMap(restLat, restLng); updateMapMarkers(o); }, 80);
+        fetchAndUpdateETA();
+    }
+}
+
+function recenterMap() {
+    if (map && lastOrder) updateMapMarkers(lastOrder);
+}
+
+/* ── Rating ──────────────────────────────────────── */
+let restRating = 0;
+function setRating(v) {
+    restRating = v;
+    document.querySelectorAll('#rest-stars button').forEach(b => b.classList.toggle('on', parseInt(b.dataset.s) <= v));
+}
+async function submitRating() {
+    if (!restRating) { showToast('Please select a rating'); return; }
+    try {
+        await API.post('/orders/' + orderId + '/rate', { restaurant_rating: restRating, review_text: document.getElementById('rev-text')?.value?.trim() || null });
+        showToast('Thank you for your rating!');
+        document.getElementById('rating-section').innerHTML = '<div style="text-align:center;padding:24px;"><div style="font-size:52px;margin-bottom:8px;">🙏</div><p style="color:#27ae60;font-weight:700;font-size:16px;">Rating submitted!</p></div>';
+    } catch(e) { showToast(e.detail || 'Failed to submit'); }
+}
+
+/* ── Boot ────────────────────────────────────────── */
+loadOrder();
+connectSSE();
+</script>
+{% endblock %}

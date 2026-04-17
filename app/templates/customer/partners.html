@@ -1,0 +1,46 @@
+{% extends "shared/base.html" %}
+{% block title %}Partner Login - ChittoorEats{% endblock %}
+{% block body %}
+<div class="auth-shell">
+    <div class="container">
+        <div class="auth-brand">
+            <div class="logo" style="font-size: 28px;">Chittoor<span>Eats</span></div>
+            <p>Partner with us</p>
+        </div>
+        <div class="auth-card" style="max-width: 420px; margin: 0 auto;">
+            <h2 class="auth-title" style="text-align:center;">Welcome, partner</h2>
+            <p class="auth-sub" style="text-align:center;">Choose how you'd like to sign in.</p>
+
+            <a href="/dashboard/login" class="partner-choice-card">
+                <div class="pc-icon">🍳</div>
+                <div>
+                    <div class="pc-title">I'm a Restaurant</div>
+                    <div class="pc-sub">Manage menu, orders & earnings</div>
+                </div>
+                <div class="pc-arrow">→</div>
+            </a>
+
+            <a href="/delivery/login" class="partner-choice-card">
+                <div class="pc-icon cool">🛵</div>
+                <div>
+                    <div class="pc-title">I'm a Delivery Partner</div>
+                    <div class="pc-sub">Pick up orders, earn on every drop</div>
+                </div>
+                <div class="pc-arrow">→</div>
+            </a>
+
+            <a href="/admin-panel/login" class="partner-choice-card">
+                <div class="pc-icon" style="background: linear-gradient(135deg, #1c1c1c, #2d3748);">🛡️</div>
+                <div>
+                    <div class="pc-title">I'm an Admin</div>
+                    <div class="pc-sub">Manage the entire ChittoorEats platform</div>
+                </div>
+                <div class="pc-arrow">→</div>
+            </a>
+        </div>
+        <div class="auth-footer-link">
+            <a href="/login">← Back to customer login</a>
+        </div>
+    </div>
+</div>
+{% endblock %}
